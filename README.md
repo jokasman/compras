@@ -31,9 +31,32 @@ Os dados ficam só no telemóvel (sem contas nem servidores).
 
 Porções: adulto = 1, criança de 3 anos = ½, bebé = ¼ (as receitas são escritas para 4 adultos e a app ajusta).
 
+## Funcionalidades extra (⚙️ Definições → Funcionalidades)
+
+Todas vêm ligadas. Desligada, uma funcionalidade fica escondida e sem efeito; o que já guardaste não se perde.
+
+1. **⭐ Favoritas e 👎 "não voltar a sugerir"** — as favoritas saem mais vezes (também as do Claude, que ficam
+   guardadas) e podem ir para o plano com **＋ Plano**; as 👎 nunca mais aparecem (desfaz-se em ⭐ Favoritas).
+2. **🏠 "Tenho sempre em casa"** — toca em 🏠 num ingrediente (ou escreve-o no fim do separador): fica desmarcado.
+3. **📦 Quantidades em embalagens** — "1 pacote de 1 l (precisas de 340 ml)", "2 caixas de 6", "1 saco de 2 kg".
+4. **📅 Plano por dias** — escolhe os dias e almoço/jantar; cada refeição fica num dia. **🍲×2** faz uma refeição a
+   dobrar (as quantidades duplicam e o dia seguinte fica com as sobras); ↑ ↓ mudam a ordem.
+5. **🍼 Bebé com idade em meses** — a porção e as notas seguem a idade (até 6 meses só leite; puré; pedacinhos...).
+6. **📒 As nossas receitas** — receitas da família (ingredientes um por linha, ex.: "500 g peito de frango",
+   "2 cebolas", "sal q.b."); entram nas sugestões e podem ir para o plano.
+7. **🛍️ Modo compras** — na Lista: ecrã sempre ligado, letra grande, um toque para pôr no carrinho;
+   **↕️ Ordem das secções** põe as secções pela ordem do teu supermercado.
+8. **🔁 Compras habituais** — no Supermercado, os mais comprados aparecem primeiro e há
+   **O mesmo da última vez** (o que foi tirado do carrinho na última compra, sem os ingredientes das refeições).
+9. **🔄 Lista partilhada** — a mesma lista em vários telemóveis, guardada num ficheiro de um repositório **privado**
+   do GitHub. Em cada telemóvel põe o repositório (ex.: `jokasman/compras-dados`) e um token *fine-grained* só com
+   "Contents: Read and write" nesse repositório. Atualiza sozinha (a cada 20 s com a app aberta).
+10. **💶 Preço estimado** — toca em **€?** num produto da lista e escreve o preço de uma unidade/embalagem
+    (fica guardado); a lista e os ingredientes mostram o total aproximado.
+
 ## Cópia de segurança
 
-⚙️ Definições → **Guardar cópia** (ficheiro JSON) e **Restaurar cópia**.
+⚙️ Definições → **Guardar cópia** (ficheiro JSON) e **Restaurar cópia**. A chave do Claude e o token do GitHub não vão na cópia.
 
 ## Para quem mexe no código
 

@@ -97,6 +97,25 @@ dialog h2{margin-top:0}
 #espera div{background:var(--cartao);border-radius:14px;padding:20px;max-width:320px;text-align:center}
 .roda{width:34px;height:34px;border:4px solid var(--cor2);border-top-color:var(--cor);border-radius:50%;margin:0 auto 10px;animation:roda 1s linear infinite}
 @keyframes roda{to{transform:rotate(360deg)}}
+/* melhorias */
+.acoes.icones{margin-top:6px}
+.acoes.icones button{padding:4px 10px;font-size:15px;border-radius:99px}
+.acoes.icones button.on{background:var(--cor2);border-color:var(--cor);color:var(--cor);font-weight:600}
+.sobras{padding:9px 12px;color:var(--suave);font-size:14px}
+.item .qtd small{text-align:right}
+.apagado{opacity:.3;filter:grayscale(1)}
+.item .preco{font-size:13px;white-space:nowrap;color:var(--cor)}
+.funcao{cursor:pointer}
+.funcao small{white-space:normal}
+body.compras{font-size:19px}
+body.compras nav,body.compras header{display:none}
+body.compras{padding-bottom:20px}
+.modo-topo{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-content:space-between;background:var(--fundo);padding:10px 4px;font-size:21px}
+body.compras .item{padding:14px 6px;cursor:pointer}
+body.compras .grupo h4{font-size:17px}
+.caixa{width:30px;height:30px;border:2px solid var(--cor);border-radius:7px;display:inline-flex;align-items:center;justify-content:center;flex:none;color:#fff;font-weight:700}
+.item.feito .caixa{background:var(--cor)}
+#recUtensilios button.on{background:var(--cor2);border-color:var(--cor);color:var(--cor);font-weight:600}
 </style>
 </head>
 <body>
@@ -122,6 +141,18 @@ dialog h2{margin-top:0}
     <option value="claude-sonnet-5-5">Claude Sonnet 5.5 (mais barato)</option>
     <option value="claude-haiku-5-5">Claude Haiku 5.5 (o mais barato e rápido)</option>
   </select>
+  <h3>Funcionalidades</h3>
+  <p class="meta">Desliga as que não queres: ficam escondidas e sem efeito (o que já guardaste não se perde).</p>
+  <div id="listaFuncoes"></div>
+  <div id="cfgPartilha">
+    <h3>Lista partilhada</h3>
+    <p class="meta">A lista fica num ficheiro de um repositório <b>privado</b> do GitHub. Põe o mesmo repositório e token em cada telemóvel.
+      O token (fine-grained) só precisa de "Contents: Read and write" nesse repositório.</p>
+    <label for="ghRepo">Repositório (dono/nome)</label><input id="ghRepo" placeholder="jokasman/compras-dados" autocomplete="off">
+    <label for="ghToken">Token do GitHub</label><input id="ghToken" type="password" placeholder="github_pat_..." autocomplete="off">
+    <label for="ghFicheiro">Ficheiro</label><input id="ghFicheiro" placeholder="lista-compras.json" autocomplete="off">
+    <p class="meta" id="ghEstado"></p>
+  </div>
   <h3>Cópia de segurança</h3>
   <div class="acoes"><button id="btExportar">⬇️ Guardar cópia</button><button id="btImportar">⬆️ Restaurar cópia</button>
     <input id="ficheiro" type="file" accept="application/json,.json" hidden></div>
@@ -136,6 +167,31 @@ dialog h2{margin-top:0}
   <p class="meta">Cola aqui a resposta (o JSON) que o Claude te deu.</p>
   <textarea id="txtColar" rows="9" placeholder='{"receitas": [...]}'></textarea>
   <div class="acoes" style="justify-content:flex-end"><button id="btColarCancelar">Cancelar</button><button id="btColarOk" class="principal">Usar receitas</button></div>
+</dialog>
+
+<dialog id="dlgReceita">
+  <h2 id="recTitulo">Nova receita</h2>
+  <label for="recNome">Nome</label><input id="recNome" placeholder="Ex.: Arroz de pato da avó">
+  <div class="linha">
+    <div><label for="recTempo">Minutos</label><input id="recTempo" type="number" min="5" step="5" value="30"></div>
+    <div><label for="recPorcoes">Porções</label><input id="recPorcoes" type="number" min="1" value="4"></div>
+    <div><label for="recTipo">Tipo</label><select id="recTipo"><option value="carne">Carne</option><option value="peixe">Peixe</option><option value="vegetariano">Vegetariano</option></select></div>
+  </div>
+  <label>Utensílios</label><div class="escolhas" id="recUtensilios"></div>
+  <label for="recIngredientes">Ingredientes (um por linha)</label>
+  <textarea id="recIngredientes" rows="6" placeholder="500 g peito de frango&#10;2 cebolas&#10;1 lata de atum&#10;sal q.b."></textarea>
+  <label for="recPassos">Preparação (um passo por linha)</label>
+  <textarea id="recPassos" rows="5"></textarea>
+  <label for="recNota">Nota para a criança e o bebé (opcional)</label><input id="recNota">
+  <div class="acoes" style="justify-content:flex-end"><button id="btRecApagar" class="perigo" style="margin-right:auto">Apagar</button>
+    <button id="btRecCancelar">Cancelar</button><button id="btRecGuardar" class="principal">Guardar</button></div>
+</dialog>
+
+<dialog id="dlgOrdem">
+  <h2>Ordem das secções</h2>
+  <p class="meta">Põe as secções pela ordem em que passas no teu supermercado.</p>
+  <div id="listaOrdem" class="grupo"></div>
+  <div class="acoes" style="justify-content:flex-end"><button id="btOrdemRepor">Repor</button><button id="btOrdemFechar" class="principal">Feito</button></div>
 </dialog>
 
 <div id="espera"><div><div class="roda"></div><b id="esperaTitulo">A gerar…</b><p class="meta" id="esperaTexto" style="justify-content:center"></p></div></div>

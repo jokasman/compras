@@ -8,8 +8,13 @@ atualizado quando mudares a estrutura ou as regras.
 - PWA sem build nem bibliotecas (GitHub Pages: `https://jokasman.github.io/compras/`), em **português de Portugal**.
 - Planeia refeições da semana (receitas da app ou geradas pelo Claude), junta os ingredientes, tem um "supermercado"
   com o que a família compra sempre e faz a lista de compras por secções (para ir às compras ou à app do Auchan).
-- Dados só no telemóvel: `localStorage` `compras-v1` (tudo) e `compras-chave-claude` (chave da API, à parte, fora
-  das cópias de segurança).
+- Dados no telemóvel: `localStorage` `compras-v1` (tudo), `compras-chave-claude` (chave da API) e `compras-github`
+  (`{repo, token, ficheiro}` da lista partilhada). Os dois últimos ficam fora das cópias de segurança.
+- 10 funcionalidades que se desligam em ⚙️ Definições (`FUNCOES` em `app.js`, `D.cfg.funcoes[id] === false` =
+  desligada, `on(id)`): `favoritas`, `despensa`, `embalagens`, `dias`, `bebeIdade`, `minhas`, `modoCompras`,
+  `habituais`, `partilhada`, `precos`. Desligada = escondida e sem efeito (`cfgEfetiva()`, `poolLocal()`,
+  `ordemSeccoes()`...), mas os dados ficam. Funcionalidade nova: entrada em `FUNCOES` e verificar `on(id)` em todo
+  o lado onde tem efeito.
 
 ## Ficheiros
 
@@ -18,8 +23,8 @@ atualizado quando mudares a estrutura ou as regras.
 | `index.html` | HTML e CSS, diálogos (definições, colar resposta), carrega os scripts por esta ordem: `catalogo.js`, `receitas.js`, `logica.js`, `app.js`. |
 | `catalogo.js` | `SECCOES` (ids, nomes, ícones, **pela ordem do supermercado**) e `CATALOGO` inicial (produtos da casa por secção). |
 | `receitas.js` | `RECEITAS`: base de receitas em formato compacto (`n`, `t`, `tipo`, `u`, `i: [nome, q, unidade, secção]`, `p`, `c`), para 4 porções de adulto. Utensílios `'a|b'` = a ou b. |
-| `logica.js` | Sem DOM, testado: exclusões (`GRUPOS`: "carne" tira frango, porco...), utensílios (`cabe`), `gerarLocal`, porções (`fator`), `formatarQtd`, `agregar`, `juntarLista`, `porSeccao`, `textoLista`, `adivinharSeccao`, pedido ao Claude (`pedidoClaude`, `pedidoParaCopiar`, `ESQUEMA`) e `converterClaude`. Exporta `module.exports` (Node) ou `window.Logica`. |
-| `app.js` | Interface: estado `D`, `render()` por separador (`refeicoes`, `ingredientes`, `super`, `lista`), ações por `data-acao`, chamada ao Claude (`pedirClaude`, SSE). |
+| `logica.js` | Sem DOM, testado: exclusões (`GRUPOS`: "carne" tira frango, porco...), utensílios (`cabe`), `gerarLocal` (com `favoritas`/`bloqueadas` por `identidade`), porções (`fator`, `porcaoBebe`, `notaBebe`), `formatarQtd`, `agregar` (com `mult`, `embalagens` → `EMBALAGENS`/`embalar`, `despensa`), dias (`vagas`, `distribuir`), `lerIngrediente`, lista (`juntarLista`, `mudarItem`, `tirarItens`, `fundirListas`, `limparApagados`, `porSeccao` com ordem, `textoLista`), preços (`estimarPreco`, `vezesQtd`, `euros`), habituais (`registarCompra`, `maisComprados`), `adivinharSeccao`, Claude (`pedidoClaude`, `pedidoParaCopiar`, `ESQUEMA`, `converterClaude`). Exporta `module.exports` (Node) ou `window.Logica`. |
+| `app.js` | Interface: estado `D`, `FUNCOES`/`on()`, `render()` por separador (`refeicoes`, `ingredientes`, `super`, `lista`) e `renderModoCompras`, ações por `data-acao`, chamada ao Claude (`pedirClaude`, SSE), lista partilhada (`sincronizar`: GitHub Contents API), formulário das nossas receitas, ordem das secções. |
 | `sw.js` | Service worker (rede primeiro, cache de reserva). Só faz cache da própria origem. |
 | `test/logica.test.js` | Testes `node --test` (base de receitas válida, catálogo, exclusões, geração, quantidades, agregação, lista, Claude). Correm no CI (`.github/workflows/testes.yml`). |
 
@@ -28,7 +33,15 @@ atualizado quando mudares a estrutura ou as regras.
 - **Ao mudar ficheiros da app, subir `CACHE` em `sw.js`** (e `VERSAO` em `app.js`), senão os telemóveis ficam com a versão antiga.
 - Lógica nova sem DOM vai para `logica.js`, com testes. Uma receita nova da base tem de passar o teste "todas as
   receitas da base são válidas" (unidades de `UNIDADES`, secções de `SECCOES`, utensílios de `UTENSILIOS`).
-- Formato dos dados (`D.versao = 1`): `{cfg, plano: [{receita, fixa}], escolha: {chave: bool}, recentes, catalogo: [{id, nome, seccao}], lista: [{id, nome, seccao, qtd, origem, comprado}]}`.
+- Formato dos dados (`D.versao = 1`; campos novos têm valor por omissão em `dadosNovos()`): `{cfg, plano: [{receita, fixa, dobro}],
+  escolha: {chave: bool}, recentes: [{id, nome}], catalogo: [{id, nome, seccao}], lista: [{id, nome, seccao, qtd, origem, comprado, contado, em, apagado}],
+  favoritas: [receita], bloqueadas: [{id: identidade, nome}], despensa: [nome], minhas: [receita], historico: {chave: {nome, seccao, vezes, ultima}},
+  ultimaCompra: [{nome, seccao, qtd, origem}], precos: {chave: cêntimos}}`.
+- **Lista**: todas as mudanças passam por `mudarLista()` e pelas funções da `logica.js` que põem a hora `em`; tirar um
+  item deixa-o `apagado` (para a lista partilhada saber), e `visiveis()` esconde-os. Nunca filtrar `D.lista` à mão
+  para tirar itens. A partilha junta as duas cópias com `fundirListas` (por item, ganha o `em` mais recente).
+- **Lista partilhada**: ficheiro `{versao: 1, lista}` num repositório privado do GitHub, com o token da pessoa;
+  conflito (409/422) → ler, juntar e tentar outra vez. Só a lista é partilhada.
   Receita (da base via `daBase` ou do Claude): `{id, nome, tempo, tipo, utensilios, origem, ingredientes: [{nome, q, u, s}], passos, nota}`.
   Mudanças incompatíveis: subir `versao` e converter em `carregar()`.
 - O mesmo produto reconhece-se por `chave(nome)` (sem acentos, maiúsculas, parênteses nem "s" final): é assim que a
@@ -38,7 +51,7 @@ atualizado quando mudares a estrutura ou as regras.
   Schema: todos os objetos com `additionalProperties: false` e `required`; sem `minimum`/`maxLength`), streaming,
   `fallbacks: "default"` com o beta `server-side-fallback-2026-07-01` (exceto Haiku). A chave nunca vai para
   outro sítio nem para a cópia de segurança.
-- Privacidade primeiro: sem analytics nem serviços de terceiros (só a API da Anthropic, se a pessoa puser a chave).
+- Privacidade primeiro: sem analytics nem serviços de terceiros (só a API da Anthropic e a do GitHub, se a pessoa as configurar).
 
 ## Testes
 
@@ -48,7 +61,7 @@ node --test test/*.test.js
 
 Nada testa a interface automaticamente: para a ver, serve a pasta (`python3 -m http.server`) e abre no browser
 (ou com Playwright, emulando um telemóvel). Dizer sempre ao utilizador o que ficou por testar num telemóvel real
-(a API real do Claude, partilhar, instalar a PWA, links do Auchan).
+(a API real do Claude e do GitHub, partilhar, instalar a PWA, links do Auchan, ecrã sempre ligado).
 
 ## Convenções
 

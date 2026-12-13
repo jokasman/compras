@@ -162,3 +162,128 @@ test('texto do ingrediente na receita', () => {
   assert.equal(L.ingredienteTexto({ nome: 'Grão-de-bico', q: 2, u: 'lata' }, 0.75), 'Grão-de-bico — 1½ latas');
   assert.equal(L.ingredienteTexto({ nome: 'Sal', q: 0, u: 'q.b.' }, 1), 'Sal — q.b.');
 });
+
+// ---------- Melhorias (1 a 10) ----------
+test('1. favoritas saem mais vezes e bloqueadas nunca', () => {
+  const fav = BASE.find(r => r.id === 'lentilhas'), bloq = BASE.find(r => r.id === 'bolonhesa');
+  assert.equal(L.identidade(fav), 'lentilhas');
+  assert.equal(L.identidade({ nome: 'Sopa da Avó', origem: 'claude' }), 'n:sopa da avo');
+  let comFav = 0, semFav = 0;
+  for (let s = 1; s <= 200; s++) {
+    const g = L.gerarLocal(BASE, cfg(), { n: 5, favoritas: ['lentilhas'], bloqueadas: ['bolonhesa'], rnd: rndFixo(s) }).receitas;
+    assert.ok(!g.includes(bloq));
+    if (g.includes(fav)) comFav++;
+    if (L.gerarLocal(BASE, cfg(), { n: 5, rnd: rndFixo(s + 1000) }).receitas.includes(fav)) semFav++;
+  }
+  assert.ok(comFav > semFav * 2, comFav + ' vs ' + semFav);
+});
+
+test('2. despensa: o que há sempre em casa fica à parte', () => {
+  const refs = [{ receita: BASE.find(r => r.id === 'arroz-frango') }];
+  const ag = L.agregar(refs, cfg(), { despensa: ['Arroz', 'cebolas'] });
+  assert.ok(ag.find(x => x.chave === 'arroz').casa);
+  assert.ok(ag.find(x => x.chave === 'cebola').casa);
+  assert.ok(!ag.find(x => x.chave === 'cenoura').casa);
+  assert.ok(ag[ag.length - 1].casa, 'no fim');
+});
+
+test('3. embalagens', () => {
+  assert.equal(L.embalar('leite', { ml: 340 }), '1 pacote de 1 l');
+  assert.equal(L.embalar('leite', { ml: 1500 }), '2 pacotes de 1 l');
+  assert.equal(L.embalar('leite', { ml: 1020 }), '1 pacote de 1 l', 'tolerância de 5%');
+  assert.equal(L.embalar('ovo', { un: 9 }), '2 caixas de 6');
+  assert.equal(L.embalar('cebola', { un: 2 }), null);
+  assert.equal(L.embalar('leite', { un: 2 }), null);
+  const ag = L.agregar([{ receita: BASE.find(r => r.id === 'bolonhesa') }], cfg(), { embalagens: true });
+  const esp = ag.find(x => x.chave === 'esparguete');
+  assert.equal(esp.qtd, '1 pacote de 500 g');
+  assert.equal(esp.precisa, '280 g');
+  assert.ok(L.EMBALAGENS.every(([n, q, u]) => L.UNIDADES.includes(u) && q > 0 && n));
+});
+
+test('4. plano por dias e refeições a dobrar', () => {
+  assert.deepEqual(L.vagas({ dias: [1, 0], horas: ['jantar', 'almoco'] }), ['Seg · Almoço', 'Seg · Jantar', 'Ter · Almoço', 'Ter · Jantar']);
+  const v = L.vagas({ dias: [0, 1, 2], horas: ['jantar'] });
+  const d = L.distribuir([{ dobro: true }, {}, {}], v, true);
+  assert.deepEqual(d.linhas.map(x => x.vaga + (x.sobras ? ' (sobras)' : '')), ['Seg · Jantar', 'Ter · Jantar (sobras)', 'Qua · Jantar', '']);
+  assert.equal(d.usadas, 4);
+  assert.equal(L.distribuir([{ dobro: true }, {}], v, false).usadas, 2);
+  const a1 = L.agregar([{ receita: BASE.find(r => r.id === 'bolonhesa') }], cfg({ adultos: 4, criancas: 0, bebes: 0 }));
+  const a2 = L.agregar([{ receita: BASE.find(r => r.id === 'bolonhesa'), mult: 2 }], cfg({ adultos: 4, criancas: 0, bebes: 0 }));
+  assert.equal(a1.find(x => x.chave === 'carne picada').qtd, '500 g');
+  assert.equal(a2.find(x => x.chave === 'carne picada').qtd, '1 kg');
+});
+
+test('5. bebé com idade em meses', () => {
+  assert.equal(L.porcaoBebe(4), 0);
+  assert.ok(L.porcaoBebe(7) < L.porcaoBebe(10) && L.porcaoBebe(10) < L.porcaoBebe(18));
+  assert.equal(L.porcoes(cfg({ bebeMeses: 4 })), 2.5);
+  assert.equal(L.porcoes(cfg()), 2.75, 'sem idade: ¼');
+  assert.match(L.notaBebe(7), /puré/);
+  assert.match(L.notaBebe(10), /sem mel/);
+  assert.match(L.notaBebe(15), /ao comprido/);
+  assert.ok(L.pedidoClaude(cfg({ bebeMeses: 10 }), 2, []).texto.includes('um bebé de 10 meses'));
+});
+
+test('6. ingredientes escritos à mão', () => {
+  const casos = {
+    '500 g peito de frango': ['Peito de frango', 500, 'g'], '- 2 cebolas': ['Cebolas', 2, 'un'], 'Arroz: 300 g': ['Arroz', 300, 'g'],
+    '1 lata de atum': ['Atum', 1, 'lata'], 'sal q.b.': ['Sal', 0, 'q.b.'], '1,5 kg batata': ['Batata', 1500, 'g'], 'Louro': ['Louro', 0, 'q.b.'],
+    '½ l de leite': ['Leite', 500, 'ml'], '3 dentes de alho': ['Alho', 3, 'dente'], '2 colheres de sopa de azeite': ['Azeite', 2, 'colher'],
+  };
+  for (const [t, [nome, q, u]] of Object.entries(casos)) assert.deepEqual(L.lerIngrediente(t), { nome, q, u }, t);
+  assert.equal(L.lerIngrediente('   '), null);
+});
+
+test('7. secções pela ordem da pessoa', () => {
+  const l = L.juntarLista([], [{ nome: 'Leite', seccao: 'laticinios' }, { nome: 'Cebola', seccao: 'legumes' }, { nome: 'Lixívia', seccao: 'limpeza' }]);
+  assert.deepEqual(L.porSeccao(l).map(g => g.seccao.id), ['legumes', 'laticinios', 'limpeza']);
+  assert.deepEqual(L.porSeccao(l, ['limpeza', 'laticinios']).map(g => g.seccao.id), ['limpeza', 'laticinios', 'legumes']);
+});
+
+test('8. compras habituais', () => {
+  let h = {};
+  h = L.registarCompra(h, { nome: 'Fraldas', seccao: 'bebe' }, 1);
+  h = L.registarCompra(h, { nome: 'fraldas', seccao: 'bebe' }, 2);
+  h = L.registarCompra(h, { nome: 'Leite', seccao: 'laticinios' }, 3);
+  h = L.registarCompra(h, { nome: 'Leite', seccao: 'laticinios' }, 4);
+  h = L.registarCompra(h, { nome: 'Leite', seccao: 'laticinios' }, 5);
+  h = L.registarCompra(h, { nome: 'Pilhas', seccao: 'casa' }, 6);
+  assert.deepEqual(L.maisComprados(h, 5).map(x => [x.nome, x.vezes]), [['Leite', 3], ['Fraldas', 2]]);
+});
+
+test('9. lista partilhada: tirar, fundir e limpar', () => {
+  let a = L.juntarLista([], [{ nome: 'Leite', seccao: 'laticinios' }, { nome: 'Pão', seccao: 'padaria' }], 100);
+  let b = JSON.parse(JSON.stringify(a));
+  a = L.tirarItens(a, x => x.nome === 'Pão', 200);              // telemóvel A tira o pão
+  b = L.mudarItem(b, b[0].id, { comprado: true }, 210);        // B mete o leite no carrinho
+  b = L.juntarLista(b, [{ nome: 'Ovos', seccao: 'laticinios' }], 220);
+  a = L.juntarLista(a, [{ nome: 'ovo', seccao: 'laticinios', qtd: '6 un' }], 230);  // os dois juntam ovos
+  const f = L.fundirListas(a, b), vis = L.visiveis(f);
+  assert.deepEqual(vis.map(x => x.nome).sort(), ['Leite', 'ovo']);
+  assert.ok(vis.find(x => x.nome === 'Leite').comprado);
+  assert.equal(vis.find(x => x.nome === 'ovo').qtd, '6 un', 'fica o mais recente');
+  assert.deepEqual(L.fundirListas(f, a), f, 'fundir outra vez não muda nada');
+  assert.ok(!L.naLista(f, 'Pão'));
+  const revivido = L.juntarLista(f, [{ nome: 'Pão', seccao: 'padaria' }], 300);
+  assert.ok(L.naLista(revivido, 'pão'));
+  assert.equal(L.limparApagados(f, 1, 200 + 2 * 864e5).filter(x => x.apagado).length, 0);
+  assert.ok(!L.textoLista(f).includes('Pão'));
+});
+
+test('10. preços estimados', () => {
+  assert.equal(L.vezesQtd('2 pacotes de 1 kg'), 2);
+  assert.equal(L.vezesQtd('3 un'), 3);
+  assert.equal(L.vezesQtd('340 g'), 1);
+  assert.equal(L.lerEuros('1,29 €'), 129);
+  assert.equal(L.lerEuros('abc'), null);
+  assert.equal(L.euros(1234), '12,34 €');
+  const l = L.juntarLista([], [{ nome: 'Leite', qtd: '2 pacotes de 1 l' }, { nome: 'Pão', qtd: '' }, { nome: 'Pilhas' }]);
+  assert.deepEqual(L.estimarPreco(l, { leite: 95, pao: 30 }), { cent: 220, com: 2, sem: 1 });
+});
+
+test('Claude: favoritas e receitas que não se querem no pedido', () => {
+  const t = L.pedidoClaude(cfg(), 3, [], { gostamos: ['Lentilhas estufadas'], nunca: ['Bacalhau à Brás'] }).texto;
+  assert.ok(t.includes('gosta destas receitas') && t.includes('Lentilhas estufadas'));
+  assert.ok(t.includes('NÃO quer') && t.includes('Bacalhau à Brás'));
+});
