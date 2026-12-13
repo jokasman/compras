@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Compras</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#2e7d32">
+<style>
+:root{--cor:#2e7d32;--cor2:#e8f5e9;--fundo:#f5f5f0;--cartao:#fff;--texto:#1d1d1f;--suave:#666;--linha:#e2e2da;--erro:#b3261e;--aviso:#8a5a00}
+@media (prefers-color-scheme:dark){:root{--cor:#66bb6a;--cor2:#1f3321;--fundo:#121212;--cartao:#1e1e1e;--texto:#eee;--suave:#aaa;--linha:#333;--erro:#ff8a80;--aviso:#ffcc66}}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--fundo);color:var(--texto);padding-bottom:calc(70px + env(safe-area-inset-bottom))}
+header{position:sticky;top:0;z-index:5;background:var(--cor);color:#fff;padding:12px 16px;display:flex;align-items:center;gap:8px}
+@media (prefers-color-scheme:dark){header{background:#1b5e20}}
+header h1{font-size:19px;margin:0;flex:1}
+header button{background:none;border:0;color:#fff;font-size:21px;padding:4px 8px}
+main{max-width:720px;margin:0 auto;padding:12px}
+h2{font-size:17px;margin:10px 4px}
+h3{font-size:15px;margin:14px 4px 6px;color:var(--suave);font-weight:600}
+.cartao{background:var(--cartao);border:1px solid var(--linha);border-radius:12px;padding:12px;margin-bottom:10px}
+details.cartao>summary{font-weight:600;cursor:pointer;list-style:none}
+details.cartao>summary::after{content:"▾";float:right;color:var(--suave)}
+details.cartao:not([open])>summary::after{content:"▸"}
+.meta{font-size:13px;color:var(--suave);display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.chip{display:inline-block;background:var(--cor2);color:var(--cor);border-radius:99px;padding:1px 8px;font-size:12px}
+button,.botao{font:inherit;border:1px solid var(--linha);background:var(--cartao);color:var(--texto);border-radius:9px;padding:8px 12px;cursor:pointer;text-decoration:none;display:inline-block;-webkit-tap-highlight-color:transparent}
+button.principal,.botao.principal{background:var(--cor);border-color:var(--cor);color:#fff}
+@media (prefers-color-scheme:dark){button.principal,.botao.principal{color:#0b1f0c}}
+button.grande{width:100%;padding:13px;font-size:17px;font-weight:600;margin:4px 0 12px}
+button.perigo{color:var(--erro)}
+button:disabled{opacity:.5}
+button.pequeno{padding:4px 9px;font-size:14px}
+input,textarea,select{font:inherit;width:100%;border:1px solid var(--linha);border-radius:9px;padding:9px;background:var(--cartao);color:var(--texto)}
+label{display:block;font-size:14px;color:var(--suave);margin:12px 0 5px}
+.acoes{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.linha{display:flex;gap:8px;align-items:center}
+.linha>input,.linha>select{flex:1}
+.aviso{border-radius:10px;padding:10px 12px;margin:0 0 10px;font-size:14px;background:color-mix(in srgb,var(--aviso) 15%,transparent);color:var(--aviso)}
+.vazio{text-align:center;color:var(--suave);padding:30px 12px}
+/* contadores */
+.contadores{display:grid;grid-template-columns:1fr 1fr;gap:8px 14px;margin-top:8px}
+.contador{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.contador span{font-size:14px}
+.contador div{display:flex;align-items:center;gap:6px}
+.contador b{min-width:22px;text-align:center}
+.contador button{width:34px;height:34px;padding:0;border-radius:50%;font-size:18px;line-height:1}
+/* chips selecionáveis */
+.escolhas{display:flex;flex-wrap:wrap;gap:6px}
+.escolhas button{border-radius:99px;padding:6px 12px;font-size:14px}
+.escolhas button.on{background:var(--cor2);border-color:var(--cor);color:var(--cor);font-weight:600}
+.excluido{background:color-mix(in srgb,var(--erro) 12%,transparent)!important;border-color:transparent!important;color:var(--erro)!important}
+.segmento{display:flex;border:1px solid var(--linha);border-radius:10px;overflow:hidden}
+.segmento button{flex:1;border:0;border-radius:0;padding:9px 6px}
+.segmento button.on{background:var(--cor);color:#fff}
+/* refeições */
+.refeicao .topo{display:flex;gap:10px;align-items:flex-start}
+.num{background:var(--cor);color:#fff;border-radius:50%;min-width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center;font-size:14px;font-weight:700}
+.refeicao .nome{font-weight:600;font-size:17px}
+.refeicao.fixa{border-color:var(--cor);box-shadow:0 0 0 1px var(--cor) inset}
+.receita{margin-top:10px;border-top:1px solid var(--linha);padding-top:6px}
+.receita ul,.receita ol{margin:4px 0;padding-left:22px}
+.receita li{margin:3px 0}
+.nota{background:var(--cor2);border-radius:9px;padding:8px 10px;margin-top:8px;font-size:14px}
+/* linhas com caixa */
+.item{display:flex;align-items:center;gap:10px;padding:9px 4px;border-bottom:1px solid var(--linha)}
+.item:last-child{border-bottom:0}
+.item input[type=checkbox]{width:24px;height:24px;flex:none;accent-color:var(--cor);margin:0}
+.item .txt{flex:1;min-width:0}
+.item .qtd{color:var(--suave);font-size:14px;white-space:nowrap}
+.item small{display:block;color:var(--suave);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item.feito .txt{text-decoration:line-through;color:var(--suave)}
+.item a,.item .x{border:0;background:none;padding:4px 6px;font-size:17px;text-decoration:none;color:var(--suave)}
+.grupo{padding:4px 12px}
+.grupo h4{margin:8px 0 2px;font-size:14px;color:var(--cor)}
+/* supermercado */
+.produtos{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.produtos button{border-radius:10px;padding:7px 11px;font-size:15px}
+.produtos button.on{background:var(--cor);border-color:var(--cor);color:#fff}
+.produtos button .apagar{color:var(--erro);margin-left:6px}
+.rodape{position:sticky;bottom:calc(64px + env(safe-area-inset-bottom));padding:8px 0;background:linear-gradient(transparent,var(--fundo) 30%)}
+.rodape button{width:100%;padding:13px;font-size:16px;font-weight:600}
+/* navegação */
+nav{position:fixed;bottom:0;left:0;right:0;background:var(--cartao);border-top:1px solid var(--linha);display:flex;padding-bottom:env(safe-area-inset-bottom);z-index:5}
+nav button{flex:1;border:0;border-radius:0;background:none;padding:8px 2px;font-size:12px;color:var(--suave);position:relative}
+nav button b{display:block;font-size:20px;font-weight:400}
+nav button.ativa{color:var(--cor);font-weight:600}
+.badge{position:absolute;top:3px;left:calc(50% + 6px);background:var(--cor);color:#fff;border-radius:99px;font-size:10px;padding:0 5px;font-weight:600}
+/* diálogos e avisos */
+dialog{border:0;border-radius:14px;padding:16px;width:min(560px,94vw);background:var(--cartao);color:var(--texto)}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+dialog h2{margin-top:0}
+#toast{position:fixed;left:50%;bottom:calc(80px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#333;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;z-index:20;display:none;max-width:90vw}
+#espera{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:30;display:none;align-items:center;justify-content:center}
+#espera div{background:var(--cartao);border-radius:14px;padding:20px;max-width:320px;text-align:center}
+.roda{width:34px;height:34px;border:4px solid var(--cor2);border-top-color:var(--cor);border-radius:50%;margin:0 auto 10px;animation:roda 1s linear infinite}
+@keyframes roda{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+<header><h1 id="titulo">Compras</h1><button id="btDef" aria-label="Definições">⚙️</button></header>
+<main id="conteudo"></main>
+<nav id="nav">
+  <button data-sep="refeicoes"><b>🍽️</b>Refeições</button>
+  <button data-sep="ingredientes"><b>🥕</b>Ingredientes</button>
+  <button data-sep="super"><b>🏪</b>Supermercado</button>
+  <button data-sep="lista"><b>🛒</b>Lista</button>
+</nav>
+
+<dialog id="dlgDef">
+  <h2>Definições</h2>
+  <h3>Gerar receitas com o Claude</h3>
+  <p class="meta">Opcional. Com uma chave da API da Anthropic, a app pede receitas novas diretamente ao Claude (cada geração custa
+    alguns cêntimos). A chave fica só neste telemóvel. Sem chave, podes copiar o pedido para a app do Claude e colar a resposta.</p>
+  <label for="chaveApi">Chave da API (sk-ant-…)</label>
+  <input id="chaveApi" type="password" autocomplete="off" placeholder="sk-ant-...">
+  <label for="modelo">Modelo</label>
+  <select id="modelo">
+    <option value="claude-opus-5-5">Claude Opus 5.5 (recomendado)</option>
+    <option value="claude-sonnet-5-5">Claude Sonnet 5.5 (mais barato)</option>
+    <option value="claude-haiku-5-5">Claude Haiku 5.5 (o mais barato e rápido)</option>
+  </select>
+  <h3>Cópia de segurança</h3>
+  <div class="acoes"><button id="btExportar">⬇️ Guardar cópia</button><button id="btImportar">⬆️ Restaurar cópia</button>
+    <input id="ficheiro" type="file" accept="application/json,.json" hidden></div>
+  <h3>Supermercado</h3>
+  <div class="acoes"><button id="btRepor">Repor produtos de origem</button><button id="btApagar" class="perigo">Apagar todos os dados</button></div>
+  <p class="meta" id="versao"></p>
+  <div class="acoes" style="justify-content:flex-end"><button id="btFecharDef" class="principal">Guardar</button></div>
+</dialog>
+
+<dialog id="dlgColar">
+  <h2>Colar resposta do Claude</h2>
+  <p class="meta">Cola aqui a resposta (o JSON) que o Claude te deu.</p>
+  <textarea id="txtColar" rows="9" placeholder='{"receitas": [...]}'></textarea>
+  <div class="acoes" style="justify-content:flex-end"><button id="btColarCancelar">Cancelar</button><button id="btColarOk" class="principal">Usar receitas</button></div>
+</dialog>
+
+<div id="espera"><div><div class="roda"></div><b id="esperaTitulo">A gerar…</b><p class="meta" id="esperaTexto" style="justify-content:center"></p></div></div>
+<div id="toast"></div>
+
+<script src="catalogo.js"></script>
+<script src="receitas.js"></script>
+<script src="logica.js"></script>
+<script src="app.js"></script>
+<script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');</script>
+</body>
+</html>
