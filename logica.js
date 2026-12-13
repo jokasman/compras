@@ -174,12 +174,13 @@
 
   // Junta os ingredientes de todas as refeições (quantidades já ajustadas à família).
   // `opc.embalagens`: quantidade em embalagens (`qtd`) e a da receita em `precisa`;
-  // `opc.despensa`: chaves do que há sempre em casa (marcadas `casa`). Cada refeição pode ter `mult` (a dobrar = 2).
+  // `opc.despensa`: chaves do que há sempre em casa (marcadas `casa`). Cada refeição pode ter `fator` próprio
+  // (pessoas dessa refeição, com as sobras) ou `mult` (multiplica o da família).
   function agregar(refeicoes, cfg, opc) {
     opc = opc || {};
     const f0 = fator(cfg), mapa = new Map(), despensa = new Set((opc.despensa || []).map(chave));
     refeicoes.forEach(ref => {
-      const rec = ref.receita || ref, f = f0 * (ref.mult || 1);
+      const rec = ref.receita || ref, f = ref.fator != null ? ref.fator : f0 * (ref.mult || 1);
       (rec.ingredientes || []).forEach(ing => {
         const k = chave(ing.nome);
         if (!k) return;
@@ -324,24 +325,71 @@
   }
 
   // ---------- Plano por dias ----------
-  const DIAS = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
+  // Cada refeição do plano é uma "vaga": um dia (data real) + almoço ou jantar, com as suas pessoas e um modo:
+  // 'cozinhar' (leva receita), 'sobras' (come-se o que sobrou da vaga `de`, que fica maior) ou 'nada'.
+  // `semana[chave]` guarda só as vagas que a pessoa mudou; as outras seguem `cfg.horas` e a família de `cfg`.
+  const DIAS_SEMANA = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+  const DIAS_LONGOS = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
   const HORAS = [{ id: 'almoco', nome: 'Almoço' }, { id: 'jantar', nome: 'Jantar' }];
-  // Vagas da semana pela ordem (ex.: "Seg · Jantar").
-  function vagas(cfg) {
-    const r = [];
-    (cfg.dias || []).slice().sort((a, b) => a - b).forEach(d => HORAS.forEach(h => {
-      if ((cfg.horas || []).includes(h.id)) r.push(DIAS[d] + ' · ' + h.nome);
-    }));
+  const MODOS = ['nada', 'cozinhar', 'sobras'];
+  const PESSOAS = ['adultos', 'criancas', 'bebes'];
+
+  function hojeIso(d) { d = d || new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+  // Datas ISO a partir de `inicio`, `n` dias (contas em UTC para não haver saltos com a hora de verão).
+  function diasPlano(inicio, n) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(inicio || '');
+    if (!m) return [];
+    const t0 = Date.UTC(+m[1], +m[2] - 1, +m[3]), r = [];
+    for (let i = 0; i < n; i++) r.push(new Date(t0 + i * 864e5).toISOString().slice(0, 10));
     return r;
   }
-  // Cada refeição ocupa 1 vaga, ou 2 se for "a dobrar" (a 2.ª são as sobras). Devolve [{i, vaga, sobras}] e as vagas usadas.
-  function distribuir(plano, nomesVagas, comDobro) {
-    const r = []; let v = 0;
-    plano.forEach((p, i) => {
-      r.push({ i, vaga: nomesVagas[v] || '', sobras: false }); v++;
-      if (comDobro && p.dobro) { r.push({ i, vaga: nomesVagas[v] || '', sobras: true }); v++; }
+  function diaSemana(iso) { const m = iso.split('-'); return new Date(Date.UTC(+m[0], +m[1] - 1, +m[2])).getUTCDay(); }
+  function dataCurta(iso) { const m = iso.split('-'); return m[2] + '/' + m[1]; }
+  function nomeVaga(data, hora) {
+    return DIAS_SEMANA[diaSemana(data)] + ' ' + dataCurta(data) + ' · ' + ((HORAS.find(h => h.id === hora) || {}).nome || hora);
+  }
+  const somaPessoas = (a, b) => ({ adultos: a.adultos + b.adultos, criancas: a.criancas + b.criancas, bebes: a.bebes + b.bebes });
+
+  // Lista das vagas, pela ordem, com as pessoas e, nas de cozinhar, o total com as sobras (`total`, `porcoes`, `sobrasPara`).
+  // Sobras só valem de uma vaga de cozinhar anterior (`deValido`).
+  function organizar(cfg, semana) {
+    semana = semana || {};
+    const horas = cfg.horas || ['jantar'], r = [];
+    diasPlano(cfg.inicio, cfg.nDias || 7).forEach(data => HORAS.forEach(h => {
+      const k = data + '|' + h.id, s = semana[k] || {};
+      const v = { chave: k, data, hora: h.id, nome: nomeVaga(data, h.id),
+        modo: MODOS.includes(s.modo) ? s.modo : horas.includes(h.id) ? 'cozinhar' : 'nada', de: s.de || '' };
+      PESSOAS.forEach(c => { v[c] = s[c] != null ? Math.max(0, +s[c] || 0) : (cfg[c] || 0); });
+      r.push(v);
+    }));
+    const pos = new Map(r.map((v, i) => [v.chave, i]));
+    r.forEach(v => { if (v.modo === 'cozinhar') { v.total = { adultos: v.adultos, criancas: v.criancas, bebes: v.bebes }; v.sobrasPara = []; } });
+    r.forEach((v, i) => {
+      if (v.modo !== 'sobras') return;
+      const o = pos.has(v.de) ? r[pos.get(v.de)] : null;
+      v.deValido = !!(o && o.modo === 'cozinhar' && pos.get(v.de) < i);
+      if (v.deValido) { o.total = somaPessoas(o.total, v); o.sobrasPara.push(v.chave); }
     });
-    return { linhas: r, usadas: v };
+    r.forEach(v => { if (v.total) v.porcoes = porcoes(Object.assign({}, v.total, { bebeMeses: cfg.bebeMeses })); });
+    return r;
+  }
+  // A vaga de cozinhar anterior mais próxima (para as sobras por omissão).
+  function anteriorCozinhada(vagas, chave) {
+    const i = vagas.findIndex(v => v.chave === chave);
+    for (let j = i - 1; j >= 0; j--) if (vagas[j].modo === 'cozinhar') return vagas[j].chave;
+    return '';
+  }
+  const fatorPorcoes = p => Math.max(0.25, p) / 4;
+
+  // Põe cada refeição do plano numa vaga de cozinhar: as que já têm vaga livre ficam (as fixas primeiro),
+  // as outras vão para as vagas livres pela ordem; as que não cabem ficam sem vaga (''). Devolve cópias, pela ordem das vagas.
+  function encaixar(plano, chaves) {
+    const livres = new Set(chaves), out = plano.map(p => Object.assign({}, p, { vaga: '' }));
+    const ordem = [...out.keys()].sort((a, b) => (out[b].fixa ? 1 : 0) - (out[a].fixa ? 1 : 0) || a - b);
+    ordem.forEach(i => { const v = plano[i].vaga; if (v && livres.has(v)) { out[i].vaga = v; livres.delete(v); } });
+    ordem.forEach(i => { if (!out[i].vaga && livres.size) { const v = chaves.find(c => livres.has(c)); out[i].vaga = v; livres.delete(v); } });
+    const pos = new Map(chaves.map((c, i) => [c, i]));
+    return out.map((p, i) => [p, i]).sort((a, b) => (a[0].vaga ? pos.get(a[0].vaga) : 1e9) - (b[0].vaga ? pos.get(b[0].vaga) : 1e9) || a[1] - b[1]).map(x => x[0]);
   }
 
   // ---------- Receitas escritas à mão ----------
@@ -466,6 +514,7 @@
       cfg.excluir && cfg.excluir.length ? '- NUNCA uses: ' + cfg.excluir.join(', ') + ' (nem ingredientes desse tipo).' : '',
       evitarNomes && evitarNomes.length ? '- Não repitas estas receitas (já estão no plano ou saíram há pouco): ' + evitarNomes.join('; ') + '.' : '',
       cfg.extra ? '- Pedido da família: ' + cfg.extra : '',
+      opc.sobras ? '- Algumas refeições também dão sobras para comer noutra refeição (por exemplo, marmita para o trabalho): inclui pratos que se aqueçam bem no dia seguinte.' : '',
       opc.gostamos && opc.gostamos.length ? '- A família gosta destas receitas (inspira-te no estilo, sem as repetir): ' + opc.gostamos.join('; ') + '.' : '',
       opc.nunca && opc.nunca.length ? '- A família NÃO quer estas receitas nem parecidas: ' + opc.nunca.join('; ') + '.' : '',
       '- Varia: mistura carne, peixe e pratos vegetarianos/ovos/leguminosas, e varia arroz, massa, batata.',
@@ -525,7 +574,8 @@
     UTENSILIOS, UNIDADES, TIPOS, GRUPOS, BASICOS, ESQUEMA, SISTEMA, normalizar, chave, daBase, cabe, excluida, gerarLocal,
     porcoes, fator, formatarQtd, ingredienteTexto, agregar, juntarLista, naLista, porSeccao, textoLista, adivinharSeccao,
     pedidoClaude, pedidoParaCopiar, extrairJson, converterClaude, idNovo, descreverFamilia, identidade, porcaoBebe, notaBebe,
-    EMBALAGENS, embalar, DIAS, HORAS, vagas, distribuir, lerIngrediente, vezesQtd, estimarPreco, euros, lerEuros,
+    EMBALAGENS, embalar, DIAS_SEMANA, DIAS_LONGOS, HORAS, MODOS, hojeIso, diasPlano, diaSemana, dataCurta, nomeVaga, organizar,
+    anteriorCozinhada, fatorPorcoes, encaixar, lerIngrediente, vezesQtd, estimarPreco, euros, lerEuros,
     registarCompra, maisComprados, visiveis, mudarItem, tirarItens, limparApagados, fundirListas,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = exp;

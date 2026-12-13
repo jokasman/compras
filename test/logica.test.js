@@ -201,17 +201,46 @@ test('3. embalagens', () => {
   assert.ok(L.EMBALAGENS.every(([n, q, u]) => L.UNIDADES.includes(u) && q > 0 && n));
 });
 
-test('4. plano por dias e refeições a dobrar', () => {
-  assert.deepEqual(L.vagas({ dias: [1, 0], horas: ['jantar', 'almoco'] }), ['Seg · Almoço', 'Seg · Jantar', 'Ter · Almoço', 'Ter · Jantar']);
-  const v = L.vagas({ dias: [0, 1, 2], horas: ['jantar'] });
-  const d = L.distribuir([{ dobro: true }, {}, {}], v, true);
-  assert.deepEqual(d.linhas.map(x => x.vaga + (x.sobras ? ' (sobras)' : '')), ['Seg · Jantar', 'Ter · Jantar (sobras)', 'Qua · Jantar', '']);
-  assert.equal(d.usadas, 4);
-  assert.equal(L.distribuir([{ dobro: true }, {}], v, false).usadas, 2);
-  const a1 = L.agregar([{ receita: BASE.find(r => r.id === 'bolonhesa') }], cfg({ adultos: 4, criancas: 0, bebes: 0 }));
-  const a2 = L.agregar([{ receita: BASE.find(r => r.id === 'bolonhesa'), mult: 2 }], cfg({ adultos: 4, criancas: 0, bebes: 0 }));
-  assert.equal(a1.find(x => x.chave === 'carne picada').qtd, '500 g');
-  assert.equal(a2.find(x => x.chave === 'carne picada').qtd, '1 kg');
+test('4. plano por dias: vagas com datas, pessoas por refeição e sobras', () => {
+  assert.deepEqual(L.diasPlano('2026-12-13', 3), ['2026-12-13', '2026-12-14', '2026-12-15']);
+  assert.deepEqual(L.diasPlano('2027-03-27', 3), ['2027-03-27', '2027-03-28', '2027-03-29'], 'hora de verão');
+  assert.equal(L.diaSemana('2026-12-13'), 0);
+  assert.equal(L.nomeVaga('2026-12-14', 'almoco'), 'Seg 14/12 · Almoço');
+  assert.equal(L.hojeIso(new Date(2026, 0, 5)), '2026-01-05');
+  const familia = cfg({ inicio: '2026-12-13', nDias: 2, horas: ['jantar'], bebeMeses: null });
+  // Por omissão: só jantares, com a família toda.
+  let v = L.organizar(familia, {});
+  assert.deepEqual(v.map(x => x.nome + ':' + x.modo), ['Dom 13/12 · Almoço:nada', 'Dom 13/12 · Jantar:cozinhar', 'Seg 14/12 · Almoço:nada', 'Seg 14/12 · Jantar:cozinhar']);
+  assert.equal(v[1].porcoes, 2.75);
+  // Jantar de domingo para os 4 + sobras para o almoço de segunda (1 adulto, ginásio): 3 adultos e as 2 crianças.
+  const semana = { '2026-12-14|almoco': { modo: 'sobras', de: '2026-12-13|jantar', adultos: 1, criancas: 0, bebes: 0 } };
+  v = L.organizar(familia, semana);
+  const dom = v.find(x => x.chave === '2026-12-13|jantar');
+  assert.deepEqual(dom.total, { adultos: 3, criancas: 1, bebes: 1 });
+  assert.equal(dom.porcoes, 3.75);
+  assert.deepEqual(dom.sobrasPara, ['2026-12-14|almoco']);
+  assert.ok(v[2].deValido);
+  assert.equal(v[3].porcoes, 2.75, 'o jantar de segunda não muda');
+  assert.equal(L.anteriorCozinhada(v, '2026-12-14|almoco'), '2026-12-13|jantar');
+  // Sobras de uma refeição que vem depois, ou que não se cozinha, não contam.
+  v = L.organizar(familia, { '2026-12-13|almoco': { modo: 'sobras', de: '2026-12-13|jantar' } });
+  assert.equal(v[0].deValido, false);
+  assert.equal(v[1].porcoes, 2.75);
+  // Pessoas próprias numa vaga (só 1 adulto ao jantar).
+  v = L.organizar(familia, { '2026-12-14|jantar': { modo: 'cozinhar', adultos: 1, criancas: 0, bebes: 0 } });
+  assert.equal(v[3].porcoes, 1);
+  // Ingredientes com o fator de cada refeição.
+  const bol = BASE.find(r => r.id === 'bolonhesa');
+  assert.equal(L.agregar([{ receita: bol, fator: L.fatorPorcoes(4) }], cfg()).find(x => x.chave === 'carne picada').qtd, '500 g');
+  assert.equal(L.agregar([{ receita: bol, fator: L.fatorPorcoes(8) }], cfg()).find(x => x.chave === 'carne picada').qtd, '1 kg');
+  assert.equal(L.agregar([{ receita: bol, mult: 2 }], cfg({ adultos: 4, criancas: 0, bebes: 0 })).find(x => x.chave === 'carne picada').qtd, '1 kg');
+  // Encaixar: fica na sua vaga, as fixas primeiro, as outras vão para as livres, as que sobram ficam sem vaga.
+  const e = L.encaixar([{ receita: 'a', vaga: 'x' }, { receita: 'b' }, { receita: 'c', vaga: 'x', fixa: true }, { receita: 'd' }], ['w', 'x', 'y']);
+  assert.deepEqual(e.map(p => p.receita + '@' + p.vaga), ['a@w', 'c@x', 'b@y', 'd@']);
+  assert.deepEqual(L.encaixar([{ receita: 'a', vaga: 'y' }], ['x', 'y']).map(p => p.vaga), ['y']);
+  // Pedido ao Claude fala das sobras quando as há.
+  assert.match(L.pedidoClaude(cfg(), 2, [], { sobras: true }).texto, /sobras/);
+  assert.doesNotMatch(L.pedidoClaude(cfg(), 2, [], {}).texto, /sobras/);
 });
 
 test('5. bebé com idade em meses', () => {

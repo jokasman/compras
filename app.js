@@ -1,6 +1,6 @@
 // Compras — interface. Dados só neste telemóvel (localStorage). Lógica em logica.js.
 'use strict';
-const VERSAO = '1.1.0';
+const VERSAO = '1.2.0';
 const GUARDA = 'compras-v1', GUARDA_CHAVE = 'compras-chave-claude', GUARDA_GH = 'compras-github';
 const L = window.Logica;
 const BASE = window.RECEITAS.map(L.daBase);
@@ -14,7 +14,7 @@ const FUNCOES = [
   { id: 'favoritas', nome: '⭐ Favoritas e "não voltar a sugerir"', desc: 'As favoritas saem mais vezes; as marcadas com 👎 nunca mais aparecem.' },
   { id: 'despensa', nome: '🏠 "Tenho sempre em casa"', desc: 'O que há sempre em casa fica desmarcado nos ingredientes.' },
   { id: 'embalagens', nome: '📦 Quantidades em embalagens', desc: 'Ex.: "1 pacote de 1 l" em vez de "340 ml".' },
-  { id: 'dias', nome: '📅 Plano por dias', desc: 'Segunda a domingo, almoço e/ou jantar, e refeições a dobrar (com sobras).' },
+  { id: 'dias', nome: '📅 Plano por dias', desc: 'Dias com data, almoço e jantar, quem come em cada refeição e sobras para outra (ex.: marmita).' },
   { id: 'bebeIdade', nome: '🍼 Bebé com idade em meses', desc: 'Porção e notas certas para a idade do bebé.' },
   { id: 'minhas', nome: '📒 As nossas receitas', desc: 'Receitas da família, que entram nas sugestões.' },
   { id: 'modoCompras', nome: '🛍️ Modo compras', desc: 'Ecrã sempre ligado, letra grande e secções pela ordem do supermercado.' },
@@ -32,9 +32,9 @@ function dadosNovos() {
   return {
     versao: 1,
     cfg: { refeicoes: 7, adultos: 2, criancas: 1, bebes: 1, utensilios: ['fogao', 'forno', 'microondas'], excluir: [],
-      modo: 'app', extra: '', modelo: 'claude-opus-5-5', funcoes: {}, dias: [0, 1, 2, 3, 4, 5, 6], horas: ['jantar'],
+      modo: 'app', extra: '', modelo: 'claude-opus-5-5', funcoes: {}, inicio: L.hojeIso(), nDias: 7, horas: ['jantar'],
       bebeMeses: 9, ordem: [] },
-    plano: [], escolha: {}, recentes: [], catalogo: catalogoInicial(), lista: [],
+    plano: [], semana: {}, escolha: {}, recentes: [], catalogo: catalogoInicial(), lista: [],
     favoritas: [], bloqueadas: [], despensa: [], minhas: [], historico: {}, ultimaCompra: [], precos: {},
   };
 }
@@ -84,10 +84,19 @@ const temChave = () => !!localStorage.getItem(GUARDA_CHAVE);
 // Configuração com as funcionalidades desligadas sem efeito.
 function cfgEfetiva() { return Object.assign({}, D.cfg, { bebeMeses: on('bebeIdade') ? D.cfg.bebeMeses : null }); }
 const ordemSeccoes = () => on('modoCompras') ? D.cfg.ordem : null;
-const vagasSemana = () => on('dias') ? L.vagas(D.cfg) : null;
-const capacidade = () => on('dias') ? vagasSemana().length : D.cfg.refeicoes;
-const usadas = plano => on('dias') ? L.distribuir(plano, vagasSemana(), true).usadas : plano.length;
-const comMult = () => D.plano.map(p => ({ receita: p.receita, mult: on('dias') && p.dobro ? 2 : 1 }));
+// Plano por dias: vagas (dia + almoço/jantar) com as suas pessoas; cada refeição do plano tem a `vaga` onde está.
+const porDias = () => on('dias');
+const vagasPlano = () => L.organizar(cfgEfetiva(), D.semana);
+const chavesCozinhar = vs => (vs || vagasPlano()).filter(v => v.modo === 'cozinhar').map(v => v.chave);
+function arrumar(vs) { if (porDias()) D.plano = L.encaixar(D.plano, chavesCozinhar(vs)); }
+const capacidade = () => porDias() ? chavesCozinhar().length : D.cfg.refeicoes;
+const usadas = plano => porDias() ? L.encaixar(plano, chavesCozinhar()).filter(p => p.vaga).length : plano.length;
+// Refeições para juntar os ingredientes: com o plano por dias, cada uma com as pessoas da sua vaga (e as sobras).
+function paraAgregar() {
+  if (!porDias()) return D.plano.map(p => ({ receita: p.receita }));
+  const vs = vagasPlano(), m = new Map(vs.map(v => [v.chave, v]));
+  return L.encaixar(D.plano, chavesCozinhar(vs)).filter(p => p.vaga).map(p => ({ receita: p.receita, fator: L.fatorPorcoes(m.get(p.vaga).porcoes) }));
+}
 
 // ---------- Navegação ----------
 function ir(sep) {
@@ -109,11 +118,12 @@ function render() {
 function renderSeLivre() { const a = document.activeElement; if (!a || !/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || !$('#conteudo').contains(a)) render(); }
 
 // ---------- Refeições ----------
-function pessoasTexto(c) {
-  const p = [c.adultos + (c.adultos === 1 ? ' adulto' : ' adultos')];
+function pessoasTexto(c, semIdade) {
+  const p = [];
+  if (c.adultos) p.push(c.adultos + (c.adultos === 1 ? ' adulto' : ' adultos'));
   if (c.criancas) p.push(c.criancas + (c.criancas === 1 ? ' criança' : ' crianças'));
-  if (c.bebes) p.push(c.bebes + (c.bebes === 1 ? ' bebé' : ' bebés') + (on('bebeIdade') ? ' (' + c.bebeMeses + ' m)' : ''));
-  return p.join(', ');
+  if (c.bebes) p.push(c.bebes + (c.bebes === 1 ? ' bebé' : ' bebés') + (on('bebeIdade') && !semIdade ? ' (' + D.cfg.bebeMeses + ' m)' : ''));
+  return p.join(', ') || 'ninguém';
 }
 function contador(campo, nome, min, max) {
   return '<div class="contador"><span>' + nome + '</span><div><button data-acao="menos" data-campo="' + campo + '" data-min="' + min + '">−</button><b>' +
@@ -125,20 +135,24 @@ function nomesUtensilios(r) {
 const eFavorita = r => D.favoritas.some(f => L.identidade(f) === L.identidade(r));
 
 function renderRefeicoes() {
-  const c = D.cfg, temPlano = D.plano.length > 0, cap = capacidade();
-  let h = '<details class="cartao" data-det="prefs"' + aberto('prefs', !temPlano) + '><summary>⚙️ Preferências · ' + cap +
-    ' refeições · ' + esc(pessoasTexto(c)) + '</summary>';
-  h += '<div class="contadores">' + (on('dias') ? '' : contador('refeicoes', 'Refeições', 1, 14)) + contador('adultos', 'Adultos', 1, 8) +
+  const c = D.cfg, temPlano = D.plano.length > 0, cap = capacidade(), dias = porDias();
+  const datas = dias ? L.diasPlano(c.inicio, c.nDias) : [];
+  let h = '<details class="cartao" data-det="prefs"' + aberto('prefs', !temPlano) + '><summary>⚙️ Preferências · ' +
+    (dias && datas.length ? L.dataCurta(datas[0]) + ' a ' + L.dataCurta(datas[datas.length - 1]) + ' · ' : '') + cap + ' refeições' +
+    (dias ? '' : ' · ' + esc(pessoasTexto(c))) + '</summary>';
+  if (dias) {
+    h += '<label for="inicio">Primeiro dia</label><div class="linha"><input type="date" id="inicio" value="' + esc(c.inicio) + '">' +
+      '<button data-acao="inicioHoje">Hoje</button></div>';
+    h += '<div class="contadores">' + contador('nDias', 'Dias', 1, 14) + '</div>';
+    h += '<label>Cozinhar, por omissão, ao</label><div class="escolhas">' + L.HORAS.map(x =>
+      '<button data-acao="hora" data-id="' + x.id + '" class="' + (c.horas.includes(x.id) ? 'on' : '') + '">' + x.nome + '</button>').join('') + '</div>';
+    h += '<label>A família (quem come, por omissão)</label>';
+  }
+  h += '<div class="contadores">' + (dias ? '' : contador('refeicoes', 'Refeições', 1, 14)) + contador('adultos', 'Adultos', 1, 8) +
     contador('criancas', 'Criança (3 anos)', 0, 4) + contador('bebes', 'Bebé', 0, 3) +
     (on('bebeIdade') && c.bebes ? contador('bebeMeses', 'Idade do bebé (meses)', 0, 36) : '') + '</div>';
   if (on('bebeIdade') && c.bebes && c.bebeMeses < 6) h += '<p class="meta">Até aos 6 meses o bebé só bebe leite: não conta nas porções.</p>';
-  if (on('dias')) {
-    h += '<label>Dias</label><div class="escolhas">' + L.DIAS.map((d, i) =>
-      '<button data-acao="dia" data-i="' + i + '" class="' + (c.dias.includes(i) ? 'on' : '') + '">' + d + '</button>').join('') + '</div>';
-    h += '<div class="escolhas" style="margin-top:6px">' + L.HORAS.map(x =>
-      '<button data-acao="hora" data-id="' + x.id + '" class="' + (c.horas.includes(x.id) ? 'on' : '') + '">' + x.nome + '</button>').join('') +
-      '<span class="meta" style="margin-left:4px">= ' + cap + ' refeições</span></div>';
-  }
+  if (dias) h += '<p class="meta" style="margin-top:8px">Em cada refeição podes mudar quem come e pôr sobras para outra (toca no ✏️).</p>';
   h += '<label>Utensílios que tens</label><div class="escolhas">' + L.UTENSILIOS.map(u =>
     '<button data-acao="utensilio" data-id="' + u.id + '" class="' + (c.utensilios.includes(u.id) ? 'on' : '') + '">' + esc(u.nome) + '</button>').join('') + '</div>';
   h += '<label>Não usar nas receitas</label><div class="escolhas">' + c.excluir.map((x, i) =>
@@ -155,52 +169,83 @@ function renderRefeicoes() {
       '<a class="botao" href="https://claude.ai/new" target="_blank" rel="noopener">Abrir o Claude</a><button data-acao="colar">📥 Colar resposta</button></div>';
   }
   h += '<p class="meta" style="margin-top:10px">Receitas económicas e simples, com notas para a criança e o bebé. Quantidades para ' +
-    esc(pessoasTexto(c)) + '.</p></details>';
+    (dias ? 'quem come em cada refeição (com as sobras)' : esc(pessoasTexto(c))) + '.</p></details>';
 
   const fixas = D.plano.filter(p => p.fixa).length;
   const rotulo = !temPlano ? '✨ Gerar ' + cap + ' refeições' : fixas ? '✨ Gerar novas (fica' + (fixas > 1 ? 'm as ' + fixas : ' a') + ' fixa' + (fixas > 1 ? 's' : '') + ')' : '✨ Gerar outras refeições';
   const semGerar = c.modo === 'claude' && !temChave();
-  if (!semGerar) h += '<button class="principal grande" data-acao="gerar">' + rotulo + '</button>';
+  if (!semGerar && cap > 0) h += '<button class="principal grande" data-acao="gerar">' + rotulo + '</button>';
+  if (dias && !cap) h += '<p class="aviso">Não há refeições a cozinhar: toca no ✏️ de uma refeição e escolhe "Cozinhar".</p>';
 
-  if (!temPlano) {
+  if (dias) h += renderDias(semGerar);
+  else if (!temPlano) {
     h += '<div class="vazio">🍽️<br>Escolhe as preferências e carrega em <b>Gerar</b>.<br>Depois vê os ingredientes e põe na lista o que precisas.</div>';
     return h + renderGuardadas();
+  } else D.plano.forEach((p, i) => { h += cartaoReceita(i, { pessoas: c, fator: L.fator(cfgEfetiva()), semGerar, num: true }); });
+  const faltam = cap - usadas(D.plano);
+  if (faltam > 0 && temPlano && !semGerar) h += '<button class="grande" data-acao="completar">＋ Gerar as que faltam (' + faltam + ')</button>';
+  if (!dias && faltam < 0) h += '<p class="aviso">O plano tem mais refeições (' + D.plano.length + ') do que as ' + cap + ' escolhidas.</p>';
+  if (temPlano) h += '<div class="rodape"><button class="principal" data-acao="ir" data-v="ingredientes">Ver ingredientes →</button></div>';
+  return h + renderGuardadas();
+}
+
+// Uma receita do plano. `o.pessoas`: quem come (com as sobras); `o.fator`: fator das quantidades; `o.sobras`: texto das sobras.
+function cartaoReceita(i, o) {
+  const p = D.plano[i], r = p.receita, aberta = abertas.has(r.id), uts = nomesUtensilios(r), c = o.pessoas;
+  let h = '<div class="' + (o.num ? 'cartao ' : '') + 'refeicao' + (p.fixa ? ' fixa' : '') + '"><div class="topo">' + (o.num ? '<span class="num">' + (i + 1) + '</span>' : '') +
+    '<div><div class="nome">' + (on('favoritas') && eFavorita(r) ? '⭐ ' : '') + esc(r.nome) + '</div><div class="meta">' +
+    '⏱ ' + r.tempo + ' min · ' + (ICONE_TIPO[r.tipo] || '') + ' ' + esc(r.tipo) + (uts ? ' · ' + esc(uts) : '') +
+    (r.origem === 'claude' ? ' <span class="chip">✨ Claude</span>' : r.origem === 'minha' ? ' <span class="chip">📒 nossa</span>' : '') + '</div></div></div>';
+  h += '<div class="acoes"><button class="pequeno" data-acao="abrir" data-i="' + i + '">' + (aberta ? '📕 Fechar' : '📖 Receita') + '</button>' +
+    '<button class="pequeno" data-acao="fixar" data-i="' + i + '">' + (p.fixa ? '📌 Fixa' : '📍 Fixar') + '</button>' +
+    (o.semGerar ? '' : '<button class="pequeno" data-acao="trocar" data-i="' + i + '">🔄 Trocar</button>') +
+    (on('favoritas') ? '<button class="pequeno ic" data-acao="favorita" data-i="' + i + '" title="Favorita">' + (eFavorita(r) ? '⭐' : '☆') + '</button>' +
+      '<button class="pequeno ic" data-acao="bloquear" data-i="' + i + '" title="Não voltar a sugerir">👎</button>' : '') +
+    '<button class="pequeno ic" data-acao="remover" data-i="' + i + '" title="Tirar">✕</button></div>';
+  if (aberta) {
+    h += '<div class="receita"><h3>Ingredientes <span class="meta" style="display:inline">(' + esc(pessoasTexto(c, true)) + (o.sobras ? ', com ' + esc(o.sobras) : '') + ')</span></h3><ul>' +
+      r.ingredientes.map(ing => '<li>' + esc(L.ingredienteTexto(ing, o.fator)) + '</li>').join('') + '</ul><h3>Preparação</h3><ol>' +
+      r.passos.map(s => '<li>' + esc(s) + '</li>').join('') + '</ol>';
+    if ((c.criancas || c.bebes) && r.nota) h += '<div class="nota">👶 ' + esc(r.nota) + '</div>';
+    if (c.bebes) h += '<div class="nota">🍼 ' + esc(L.notaBebe(cfgEfetiva().bebeMeses)) + '</div>';
+    if (o.sobras) h += '<div class="nota">🍲 Guarda ' + esc(o.sobras) + ' antes de servir.</div>';
+    h += '</div>';
   }
-  const ce = cfgEfetiva(), f = L.fator(ce);
-  const dist = on('dias') ? L.distribuir(D.plano, vagasSemana(), true).linhas : D.plano.map((p, i) => ({ i, vaga: '', sobras: false }));
-  dist.forEach(lin => {
-    const i = lin.i, p = D.plano[i], r = p.receita;
-    if (lin.sobras) { h += '<div class="cartao sobras"><span class="chip">' + esc(lin.vaga || 'Sem dia') + '</span> 🍲 Sobras de <b>' + esc(r.nome) + '</b></div>'; return; }
-    const aberta = abertas.has(r.id), mult = on('dias') && p.dobro ? 2 : 1, uts = nomesUtensilios(r);
-    h += '<div class="cartao refeicao' + (p.fixa ? ' fixa' : '') + '"><div class="topo"><span class="num">' + (i + 1) + '</span><div><div class="nome">' +
-      (on('favoritas') && eFavorita(r) ? '⭐ ' : '') + esc(r.nome) + '</div><div class="meta">' + (on('dias') ? '<span class="chip">' + esc(lin.vaga || 'Sem dia') + '</span>' : '') +
-      '⏱ ' + r.tempo + ' min · ' + (ICONE_TIPO[r.tipo] || '') + ' ' + esc(r.tipo) + (uts ? ' · ' + esc(uts) : '') +
-      (r.origem === 'claude' ? ' <span class="chip">✨ Claude</span>' : r.origem === 'minha' ? ' <span class="chip">📒 nossa</span>' : '') +
-      (mult > 1 ? ' <span class="chip">🍲 a dobrar</span>' : '') + '</div></div></div>';
-    h += '<div class="acoes"><button class="pequeno" data-acao="abrir" data-i="' + i + '">' + (aberta ? '📕 Fechar' : '📖 Receita') + '</button>' +
-      '<button class="pequeno" data-acao="fixar" data-i="' + i + '">' + (p.fixa ? '📌 Fixa' : '📍 Fixar') + '</button>' +
-      (semGerar ? '' : '<button class="pequeno" data-acao="trocar" data-i="' + i + '">🔄 Trocar</button>') + '</div><div class="acoes icones">' +
-      (on('favoritas') ? '<button data-acao="favorita" data-i="' + i + '" title="Favorita">' + (eFavorita(r) ? '⭐' : '☆') + '</button>' +
-        '<button data-acao="bloquear" data-i="' + i + '" title="Não voltar a sugerir">👎</button>' : '') +
-      (on('dias') ? '<button data-acao="dobro" data-i="' + i + '" title="A dobrar" class="' + (p.dobro ? 'on' : '') + '">🍲×2</button>' +
-        '<button data-acao="mover" data-d="-1" data-i="' + i + '" title="Subir"' + (i ? '' : ' disabled') + '>↑</button>' +
-        '<button data-acao="mover" data-d="1" data-i="' + i + '" title="Descer"' + (i < D.plano.length - 1 ? '' : ' disabled') + '>↓</button>' : '') +
-      '<button data-acao="remover" data-i="' + i + '" title="Tirar">✕</button></div>';
-    if (aberta) {
-      h += '<div class="receita"><h3>Ingredientes <span class="meta" style="display:inline">(' + esc(pessoasTexto(c)) + (mult > 1 ? ', a dobrar' : '') + ')</span></h3><ul>' +
-        r.ingredientes.map(ing => '<li>' + esc(L.ingredienteTexto(ing, f * mult)) + '</li>').join('') + '</ul><h3>Preparação</h3><ol>' +
-        r.passos.map(s => '<li>' + esc(s) + '</li>').join('') + '</ol>';
-      if ((c.criancas || c.bebes) && r.nota) h += '<div class="nota">👶 ' + esc(r.nota) + '</div>';
-      if (c.bebes) h += '<div class="nota">🍼 ' + esc(L.notaBebe(ce.bebeMeses)) + '</div>';
+  return h + '</div>';
+}
+
+// Plano por dias: um cartão por dia, com o almoço e o jantar.
+function renderDias(semGerar) {
+  const vs = vagasPlano(); arrumar(vs);
+  const m = new Map(vs.map(v => [v.chave, v])), porVaga = new Map();
+  D.plano.forEach((p, i) => { if (p.vaga) porVaga.set(p.vaga, i); });
+  const hoje = L.hojeIso(), amanha = L.diasPlano(hoje, 2)[1], receitaDe = k => porVaga.has(k) ? D.plano[porVaga.get(k)].receita.nome : '';
+  const sobrasTexto = v => v.sobrasPara.length ? 'sobras para ' + v.sobrasPara.map(k => m.get(k).nome + ' (' + pessoasTexto(m.get(k), true) + ')').join(' e ') : '';
+  let h = '';
+  L.diasPlano(D.cfg.inicio, D.cfg.nDias).forEach(data => {
+    h += '<div class="cartao dia"><div class="dia-tit">' + L.DIAS_LONGOS[L.diaSemana(data)] + ', ' + L.dataCurta(data) +
+      (data === hoje ? ' <span class="chip">hoje</span>' : data === amanha ? ' <span class="chip">amanhã</span>' : '') + '</div>';
+    vs.filter(v => v.data === data).forEach(v => {
+      const hora = L.HORAS.find(x => x.id === v.hora).nome;
+      let resumo;
+      if (v.modo === 'nada') resumo = '<span class="meta">Não planeado</span>';
+      else if (v.modo === 'sobras') resumo = v.deValido ? '🍲 Sobras de ' + esc(m.get(v.de).nome) + (receitaDe(v.de) ? ': <b>' + esc(receitaDe(v.de)) + '</b>' : '') +
+        '<small>' + esc(pessoasTexto(v, true)) + '</small>' : '<span class="erro">⚠️ Sobras de quê? Toca para escolher.</span>';
+      else resumo = esc(pessoasTexto(v, true)) + (v.sobrasPara.length ? '<small>＋ ' + esc(sobrasTexto(v)) + '</small>' : '');
+      h += '<div class="vaga ' + v.modo + '"><button class="vaga-topo" data-acao="vaga" data-k="' + esc(v.chave) + '"><b>' + hora + '</b><span class="txt">' + resumo +
+        '</span><span class="editar">✏️</span></button>';
+      if (v.modo === 'cozinhar') {
+        if (porVaga.has(v.chave)) h += cartaoReceita(porVaga.get(v.chave), { pessoas: v.total, fator: L.fatorPorcoes(v.porcoes), semGerar, sobras: sobrasTexto(v) });
+        else h += '<div class="sem-receita"><span class="meta">Ainda sem receita</span>' + (semGerar ? '' : '<button class="pequeno" data-acao="gerarVaga" data-k="' + esc(v.chave) + '">✨ Gerar</button>') + '</div>';
+      }
       h += '</div>';
-    }
+    });
     h += '</div>';
   });
-  const faltam = cap - usadas(D.plano);
-  if (faltam > 0 && !semGerar) h += '<button class="grande" data-acao="completar">＋ Gerar as que faltam (' + faltam + ')</button>';
-  if (faltam < 0) h += '<p class="aviso">O plano tem mais refeições do que vagas (' + cap + '). Tira alguma ou junta dias.</p>';
-  h += '<div class="rodape"><button class="principal" data-acao="ir" data-v="ingredientes">Ver ingredientes →</button></div>';
-  return h + renderGuardadas();
+  const soltas = D.plano.map((p, i) => i).filter(i => !D.plano[i].vaga);
+  if (soltas.length) h += '<div class="cartao"><h3>Sem dia</h3><p class="meta">Não há refeição a cozinhar livre para estas receitas: não entram nos ingredientes. ' +
+    'Muda uma refeição para "Cozinhar" ou tira-as.</p>' + soltas.map(i => cartaoReceita(i, { pessoas: D.cfg, fator: L.fator(cfgEfetiva()), semGerar })).join('') + '</div>';
+  return h;
 }
 
 // Favoritas, bloqueadas e receitas da família (no fim do separador das refeições).
@@ -235,7 +280,9 @@ function poolLocal() {
 }
 function lembrar(receitas) { D.recentes = D.recentes.concat(receitas.map(r => ({ id: r.id, nome: r.nome }))).slice(-40); }
 function opcGostos() {
-  return on('favoritas') ? { gostamos: D.favoritas.map(r => r.nome).slice(-15), nunca: D.bloqueadas.map(b => b.nome).slice(-30) } : {};
+  const o = on('favoritas') ? { gostamos: D.favoritas.map(r => r.nome).slice(-15), nunca: D.bloqueadas.map(b => b.nome).slice(-30) } : {};
+  if (porDias()) o.sobras = vagasPlano().some(v => v.modo === 'sobras' && v.deValido);
+  return o;
 }
 async function novasReceitas(n, excetoIds) {
   const nomesPlano = D.plano.map(p => p.receita.nome);
@@ -248,47 +295,58 @@ async function novasReceitas(n, excetoIds) {
   if (g.receitas.length < n) toast(g.possiveis ? 'Só há ' + g.receitas.length + ' receitas com estas regras.' : 'Nenhuma receita da app serve: tira exclusões ou junta utensílios.');
   return g.receitas;
 }
-// Substitui as refeições não fixas pelas novas, mantendo as fixas no seu lugar.
+// Substitui as refeições não fixas pelas novas, mantendo as fixas no seu lugar (com o plano por dias, na sua vaga).
 function aplicarNovas(novas) {
-  const cap = capacidade(), plano = [];
-  D.plano.forEach(p => { if (p.fixa) plano.push(p); else if (novas.length && usadas(plano) < cap) plano.push({ receita: novas.shift(), fixa: false }); });
-  while (novas.length && usadas(plano) < cap) plano.push({ receita: novas.shift(), fixa: false });
+  let plano = [];
+  if (porDias()) {
+    const ch = chavesCozinhar(), fixas = L.encaixar(D.plano.filter(p => p.fixa), ch), ocupadas = new Set(fixas.map(p => p.vaga));
+    plano = fixas;
+    ch.forEach(k => { if (!ocupadas.has(k) && novas.length) plano.push({ receita: novas.shift(), fixa: false, vaga: k }); });
+    plano = L.encaixar(plano, ch);
+  } else {
+    const cap = capacidade();
+    D.plano.forEach(p => { if (p.fixa) plano.push(p); else if (novas.length && plano.length < cap) plano.push({ receita: novas.shift(), fixa: false }); });
+    while (novas.length && plano.length < cap) plano.push({ receita: novas.shift(), fixa: false });
+  }
   lembrar(plano.filter(p => !p.fixa).map(p => p.receita));
   D.plano = plano; D.escolha = {}; abertas.clear(); delete detalhes.prefs; guardar(); render();
 }
 async function gerar() {
   const fixas = D.plano.filter(p => p.fixa);
   const n = capacidade() - usadas(fixas);
-  if (n <= 0) { toast('Já tens ' + fixas.length + ' refeições fixas a ocupar a semana. Tira a marca a alguma ou junta refeições.'); return; }
+  if (n <= 0) { toast('As refeições fixas já ocupam tudo. Tira a marca a alguma ou junta refeições.'); return; }
   try {
     const novas = await novasReceitas(n, D.plano.map(p => p.receita.id));
     if (novas.length) aplicarNovas(novas);
   } catch (e) { espera(false); alert(e.message); }
 }
-async function completar() {
-  const n = capacidade() - usadas(D.plano);
+// Gera receitas para as refeições sem receita (ou só para a vaga `k`).
+async function completar(k) {
+  const n = k ? 1 : capacidade() - usadas(D.plano);
   if (n <= 0) return;
   try {
     const novas = await novasReceitas(n, D.plano.map(p => p.receita.id));
-    D.plano = D.plano.concat(novas.map(receita => ({ receita, fixa: false }))); lembrar(novas); guardar(); render();
+    if (!novas.length) return;
+    D.plano = D.plano.concat(novas.map(receita => ({ receita, fixa: false, vaga: k || '' }))); arrumar(); lembrar(novas); guardar(); render();
   } catch (e) { espera(false); alert(e.message); }
 }
 async function trocar(i) {
   try {
     const novas = await novasReceitas(1, D.plano.map(p => p.receita.id));
     if (!novas.length) return;
-    D.plano[i] = { receita: novas[0], fixa: false, dobro: D.plano[i].dobro }; lembrar(novas); guardar(); render();
+    D.plano[i] = { receita: novas[0], fixa: false, vaga: D.plano[i].vaga || '' }; lembrar(novas); guardar(); render();
   } catch (e) { espera(false); alert(e.message); }
 }
 function porNoPlano(id) {
   const r = D.favoritas.concat(D.minhas).find(x => x.id === id);
   if (!r) return;
   if (D.plano.some(p => L.identidade(p.receita) === L.identidade(r))) { toast('Já está no plano.'); return; }
+  arrumar();
   if (usadas(D.plano) >= capacidade()) {
-    const i = D.plano.map(p => !p.fixa).lastIndexOf(true);
+    const i = D.plano.map(p => !p.fixa && (!porDias() || !!p.vaga)).lastIndexOf(true);
     if (i < 0) { toast('O plano está cheio de refeições fixas.'); return; }
-    D.plano[i] = { receita: r, fixa: true };
-  } else D.plano.push({ receita: r, fixa: true });
+    D.plano[i] = { receita: r, fixa: true, vaga: D.plano[i].vaga || '' };
+  } else { D.plano.push({ receita: r, fixa: true }); arrumar(); }
   guardar(); toast('"' + r.nome + '" está no plano (fixa).'); render();
 }
 
@@ -357,13 +415,14 @@ async function pedirClaude(n, evitarNomes) {
 
 // ---------- Ingredientes ----------
 function ingredientes() {
-  return L.agregar(comMult(), cfgEfetiva(), { embalagens: on('embalagens'), despensa: on('despensa') ? D.despensa : [] });
+  return L.agregar(paraAgregar(), cfgEfetiva(), { embalagens: on('embalagens'), despensa: on('despensa') ? D.despensa : [] });
 }
 function marcado(ing) { return ing.chave in D.escolha ? D.escolha[ing.chave] : !ing.basico && !ing.casa; }
 function renderIngredientes() {
   if (!D.plano.length) return '<div class="vazio">🥕<br>Ainda não há refeições.<br><br><button class="principal" data-acao="ir" data-v="refeicoes">Gerar refeições</button></div>' + renderDespensa();
-  const ings = ingredientes(), escolhidos = ings.filter(marcado), n = escolhidos.length;
-  let h = '<h2>Ingredientes para ' + D.plano.length + ' refeições</h2><p class="meta" style="margin:0 4px 10px">Para ' + esc(pessoasTexto(D.cfg)) +
+  const ings = ingredientes(), escolhidos = ings.filter(marcado), n = escolhidos.length, nr = paraAgregar().length;
+  let h = '<h2>Ingredientes para ' + nr + (nr === 1 ? ' refeição' : ' refeições') + '</h2><p class="meta" style="margin:0 4px 10px">Para ' +
+    (porDias() ? 'quem come em cada refeição, com as sobras' : esc(pessoasTexto(D.cfg))) +
     '. Escolhe o que queres pôr na lista (tira o que já tens em casa).</p>';
   h += '<div class="acoes" style="margin:0 0 10px"><button class="pequeno" data-acao="marcarTudo">Marcar tudo</button><button class="pequeno" data-acao="desmarcarTudo">Desmarcar tudo</button></div>';
   if (on('precos')) {
@@ -586,18 +645,19 @@ setInterval(() => { if (syncAtivo() && document.visibilityState === 'visible') s
 
 // ---------- Ações ----------
 const acoes = {
-  mais(b) { const c = b.dataset.campo; D.cfg[c] = Math.min(+b.dataset.max, D.cfg[c] + 1); guardar(); render(); },
-  menos(b) { const c = b.dataset.campo; D.cfg[c] = Math.max(+b.dataset.min, D.cfg[c] - 1); guardar(); render(); },
+  mais(b) { const c = b.dataset.campo; D.cfg[c] = Math.min(+b.dataset.max, D.cfg[c] + 1); arrumar(); guardar(); render(); },
+  menos(b) { const c = b.dataset.campo; D.cfg[c] = Math.max(+b.dataset.min, D.cfg[c] - 1); arrumar(); guardar(); render(); },
   utensilio(b) {
     const u = b.dataset.id, s = new Set(D.cfg.utensilios);
     s.has(u) ? s.delete(u) : s.add(u); D.cfg.utensilios = L.UTENSILIOS.map(x => x.id).filter(x => s.has(x)); guardar(); render();
   },
-  dia(b) { const i = +b.dataset.i, s = new Set(D.cfg.dias); s.has(i) ? s.delete(i) : s.add(i); D.cfg.dias = [0, 1, 2, 3, 4, 5, 6].filter(x => s.has(x)); guardar(); render(); },
   hora(b) {
     const s = new Set(D.cfg.horas); s.has(b.dataset.id) ? s.delete(b.dataset.id) : s.add(b.dataset.id);
-    if (!s.size) { toast('Escolhe pelo menos almoço ou jantar.'); return; }
-    D.cfg.horas = L.HORAS.map(x => x.id).filter(x => s.has(x)); guardar(); render();
+    D.cfg.horas = L.HORAS.map(x => x.id).filter(x => s.has(x)); arrumar(); guardar(); render();
   },
+  inicioHoje() { D.cfg.inicio = L.hojeIso(); arrumar(); guardar(); render(); },
+  vaga(b) { abrirVaga(b.dataset.k); },
+  gerarVaga(b) { completar(b.dataset.k); },
   porExcluir(b) { D.cfg.excluir.push(b.dataset.v); guardar(); render(); },
   tirarExcluir(b) { D.cfg.excluir.splice(+b.dataset.i, 1); guardar(); render(); },
   addExcluir() {
@@ -634,12 +694,6 @@ const acoes = {
   tirarFavorita(b) { D.favoritas = D.favoritas.filter(f => L.identidade(f) !== b.dataset.id); guardar(); render(); },
   desbloquear(b) { D.bloqueadas = D.bloqueadas.filter(x => x.id !== b.dataset.id); guardar(); render(); },
   porNoPlano(b) { porNoPlano(b.dataset.id); },
-  dobro(b) { const p = D.plano[+b.dataset.i]; p.dobro = !p.dobro; guardar(); render(); },
-  mover(b) {
-    const i = +b.dataset.i, j = i + +b.dataset.d;
-    if (j < 0 || j >= D.plano.length) return;
-    [D.plano[i], D.plano[j]] = [D.plano[j], D.plano[i]]; guardar(); render();
-  },
   novaMinha() { abrirReceita(null); },
   editarMinha(b) { abrirReceita(D.minhas.find(r => r.id === b.dataset.id)); },
   ir(b) { ir(b.dataset.v); },
@@ -741,6 +795,7 @@ conteudo.addEventListener('change', e => {
   const b = e.target;
   if (b.tagName === 'INPUT' && b.type === 'checkbox' && acoes[b.dataset.acao]) acoes[b.dataset.acao](b);
   if (b.id === 'extra') { D.cfg.extra = b.value.trim(); guardar(); }
+  if (b.id === 'inicio' && /^\d{4}-\d{2}-\d{2}$/.test(b.value)) { D.cfg.inicio = b.value; arrumar(); guardar(); render(); }
 });
 conteudo.addEventListener('keydown', e => {
   if (e.key !== 'Enter') return;
@@ -794,6 +849,70 @@ $('#btRecGuardar').onclick = () => {
   if (receitaEditada) D.minhas = D.minhas.map(x => x.id === r.id ? r : x); else D.minhas.push(r);
   D.plano.forEach(p => { if (p.receita.id === r.id) p.receita = r; });
   guardar(); $('#dlgReceita').close(); render(); toast('Receita guardada (' + ings.length + ' ingredientes).');
+};
+
+// ---------- Uma refeição do plano por dias (quem come, cozinhar ou sobras) ----------
+let vagaEd = null;
+function abrirVaga(k) {
+  const v = vagasPlano().find(x => x.chave === k);
+  if (!v) return;
+  vagaEd = { chave: k, nome: v.nome, modo: v.modo, adultos: v.adultos, criancas: v.criancas, bebes: v.bebes, de: v.de, trocar: '' };
+  $('#vagaTitulo').textContent = v.nome;
+  desenharVaga(); $('#dlgVaga').showModal();
+}
+function desenharVaga() {
+  const e = vagaEd, vs = vagasPlano(), i = vs.findIndex(x => x.chave === e.chave);
+  const receitaDe = k => { const p = D.plano.find(x => x.vaga === k); return p ? p.receita.nome : ''; };
+  const cont = (campo, nome, max) => '<div class="contador"><span>' + nome + '</span><div><button data-vc="' + campo + '" data-d="-1">−</button><b>' + e[campo] +
+    '</b><button data-vc="' + campo + '" data-d="1" data-max="' + max + '">+</button></div></div>';
+  let h = '<div class="segmento">' + [['nada', 'Nada'], ['cozinhar', '🍳 Cozinhar'], ['sobras', '🍲 Sobras']].map(m =>
+    '<button data-vm="' + m[0] + '" class="' + (e.modo === m[0] ? 'on' : '') + '">' + m[1] + '</button>').join('') + '</div>';
+  if (e.modo === 'nada') h += '<p class="meta" style="margin-top:10px">Ninguém come em casa ou não é preciso planear (ex.: comem fora).</p>';
+  else {
+    h += '<label>Quem come</label><div class="contadores">' + cont('adultos', 'Adultos', 8) + cont('criancas', 'Criança (3 anos)', 4) + cont('bebes', 'Bebé', 3) + '</div>';
+    if (e.modo === 'sobras') {
+      const antes = vs.slice(0, i).filter(x => x.modo === 'cozinhar');
+      if (!antes.length) h += '<p class="aviso" style="margin-top:10px">Não há nenhuma refeição a cozinhar antes desta.</p>';
+      else {
+        if (!antes.some(x => x.chave === e.de)) e.de = antes[antes.length - 1].chave;
+        h += '<label for="vagaDe">Sobras de</label><select id="vagaDe">' + antes.map(x => '<option value="' + esc(x.chave) + '"' + (x.chave === e.de ? ' selected' : '') + '>' +
+          esc(x.nome + (receitaDe(x.chave) ? ' — ' + receitaDe(x.chave) : '')) + '</option>').join('') + '</select>' +
+          '<p class="meta" style="margin-top:8px">Essa refeição passa a ser cozinhada também para estas pessoas.</p>';
+      }
+    }
+    const aqui = receitaDe(e.chave), outras = vs.filter(x => x.modo === 'cozinhar' && x.chave !== e.chave);
+    if (e.modo === 'cozinhar' && aqui && outras.length) h += '<label for="vagaTrocar">Trocar "' + esc(aqui) + '" com</label><select id="vagaTrocar"><option value="">—</option>' +
+      outras.map(x => '<option value="' + esc(x.chave) + '"' + (x.chave === e.trocar ? ' selected' : '') + '>' + esc(x.nome + (receitaDe(x.chave) ? ' — ' + receitaDe(x.chave) : ' (sem receita)')) +
+        '</option>').join('') + '</select>';
+  }
+  $('#vagaCorpo').innerHTML = h;
+}
+$('#vagaCorpo').addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  if (b.dataset.vm) { vagaEd.modo = b.dataset.vm; if (vagaEd.modo === 'sobras' && (D.semana[vagaEd.chave] || {}).modo !== 'sobras') Object.assign(vagaEd, { adultos: 1, criancas: 0, bebes: 0 }); }
+  else if (b.dataset.vc) { const c = b.dataset.vc; vagaEd[c] = Math.max(0, Math.min(+(b.dataset.max || 99), vagaEd[c] + +b.dataset.d)); }
+  else return;
+  desenharVaga();
+});
+$('#vagaCorpo').addEventListener('change', e => {
+  if (e.target.id === 'vagaDe') vagaEd.de = e.target.value;
+  if (e.target.id === 'vagaTrocar') vagaEd.trocar = e.target.value;
+});
+$('#btVagaCancelar').onclick = () => $('#dlgVaga').close();
+$('#btVagaRepor').onclick = () => { delete D.semana[vagaEd.chave]; arrumar(); guardar(); $('#dlgVaga').close(); render(); };
+$('#btVagaGuardar').onclick = () => {
+  const e = vagaEd;
+  if (e.modo !== 'nada' && e.adultos + e.criancas + e.bebes === 0) { alert('Diz quem come nesta refeição (ou escolhe "Nada").'); return; }
+  D.semana[e.chave] = { modo: e.modo, adultos: e.adultos, criancas: e.criancas, bebes: e.bebes, de: e.modo === 'sobras' ? e.de : '' };
+  if (e.trocar) {
+    const a = D.plano.find(p => p.vaga === e.chave), b = D.plano.find(p => p.vaga === e.trocar);
+    if (a) a.vaga = e.trocar;
+    if (b) b.vaga = e.chave;
+  }
+  // Só quem mudou fica guardado: limpa as vagas antigas (antes do primeiro dia).
+  Object.keys(D.semana).forEach(k => { if (k.slice(0, 10) < D.cfg.inicio && k.slice(0, 10) < L.hojeIso()) delete D.semana[k]; });
+  arrumar(); guardar(); $('#dlgVaga').close(); render();
 };
 
 // ---------- Ordem das secções ----------

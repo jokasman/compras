@@ -107,6 +107,23 @@ dialog h2{margin-top:0}
 .item .preco{font-size:13px;white-space:nowrap;color:var(--cor)}
 .funcao{cursor:pointer}
 .funcao small{white-space:normal}
+/* plano por dias */
+.dia{padding:8px 12px}
+.dia-tit{font-weight:700;margin:2px 0 4px}
+.vaga{border-top:1px solid var(--linha);padding:6px 0}
+.vaga-topo{display:flex;width:100%;align-items:center;gap:10px;border:0;background:none;padding:6px 0;text-align:left}
+.vaga-topo>b{min-width:62px;color:var(--cor)}
+.vaga-topo .txt{flex:1;min-width:0;font-size:14px}
+.vaga-topo small{display:block;color:var(--suave);font-size:12px}
+.vaga-topo .editar{font-size:15px;opacity:.7}
+.vaga.nada .vaga-topo>b{color:var(--suave)}
+.vaga .refeicao{padding:2px 0 6px}
+.vaga .refeicao.fixa{box-shadow:none;border-left:3px solid var(--cor);padding-left:8px}
+.sem-receita{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:2px 0 6px}
+.erro{color:var(--erro)}
+.refeicao .acoes{gap:5px}
+.refeicao .acoes button.pequeno{padding:4px 8px}
+.refeicao .acoes button.ic{padding:4px 7px}
 body.compras{font-size:19px}
 body.compras nav,body.compras header{display:none}
 body.compras{padding-bottom:20px}
@@ -192,6 +209,13 @@ body.compras .grupo h4{font-size:17px}
   <p class="meta">Põe as secções pela ordem em que passas no teu supermercado.</p>
   <div id="listaOrdem" class="grupo"></div>
   <div class="acoes" style="justify-content:flex-end"><button id="btOrdemRepor">Repor</button><button id="btOrdemFechar" class="principal">Feito</button></div>
+</dialog>
+
+<dialog id="dlgVaga">
+  <h2 id="vagaTitulo">Refeição</h2>
+  <div id="vagaCorpo"></div>
+  <div class="acoes" style="justify-content:space-between"><button id="btVagaRepor">Repor</button>
+    <span class="acoes" style="margin:0"><button id="btVagaCancelar">Cancelar</button><button id="btVagaGuardar" class="principal">Guardar</button></span></div>
 </dialog>
 
 <div id="espera"><div><div class="roda"></div><b id="esperaTitulo">A gerar…</b><p class="meta" id="esperaTexto" style="justify-content:center"></p></div></div>

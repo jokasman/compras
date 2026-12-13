@@ -1,6 +1,6 @@
 // Compras — service worker: rede primeiro, cache como reserva (funciona sem rede com a última versão).
 // Ao mudar ficheiros da app, sobe a versão de CACHE.
-const CACHE = 'compras-v2';
+const CACHE = 'compras-v3';
 const BASE = ['./', './index.html', './app.js', './logica.js', './receitas.js', './catalogo.js', './manifest.webmanifest',
   './icon.svg', './icon-192.png', './icon-512.png'];
 

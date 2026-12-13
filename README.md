@@ -39,8 +39,12 @@ Todas vêm ligadas. Desligada, uma funcionalidade fica escondida e sem efeito; o
    guardadas) e podem ir para o plano com **＋ Plano**; as 👎 nunca mais aparecem (desfaz-se em ⭐ Favoritas).
 2. **🏠 "Tenho sempre em casa"** — toca em 🏠 num ingrediente (ou escreve-o no fim do separador): fica desmarcado.
 3. **📦 Quantidades em embalagens** — "1 pacote de 1 l (precisas de 340 ml)", "2 caixas de 6", "1 saco de 2 kg".
-4. **📅 Plano por dias** — escolhe os dias e almoço/jantar; cada refeição fica num dia. **🍲×2** faz uma refeição a
-   dobrar (as quantidades duplicam e o dia seguinte fica com as sobras); ↑ ↓ mudam a ordem.
+4. **📅 Plano por dias** — escolhe o primeiro dia e quantos dias; cada dia tem almoço e jantar. Toca no ✏️ de uma
+   refeição para dizer se se **cozinha**, se são **sobras** de outra refeição ou se **não é preciso planear**, e quem
+   come (adultos, criança, bebé). As sobras juntam-se à refeição de onde vêm: um jantar de domingo para os 4 com sobras
+   para o almoço de segunda de 1 adulto (marmita) é cozinhado para 3 adultos e as 2 crianças. Os ingredientes contam as
+   pessoas de cada refeição. No ✏️ também se troca a receita com outro dia; "Repor" volta à família e ao que está nas
+   preferências ("Cozinhar, por omissão, ao").
 5. **🍼 Bebé com idade em meses** — a porção e as notas seguem a idade (até 6 meses só leite; puré; pedacinhos...).
 6. **📒 As nossas receitas** — receitas da família (ingredientes um por linha, ex.: "500 g peito de frango",
    "2 cebolas", "sal q.b."); entram nas sugestões e podem ir para o plano.

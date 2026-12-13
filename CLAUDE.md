@@ -23,8 +23,8 @@ atualizado quando mudares a estrutura ou as regras.
 | `index.html` | HTML e CSS, diálogos (definições, colar resposta), carrega os scripts por esta ordem: `catalogo.js`, `receitas.js`, `logica.js`, `app.js`. |
 | `catalogo.js` | `SECCOES` (ids, nomes, ícones, **pela ordem do supermercado**) e `CATALOGO` inicial (produtos da casa por secção). |
 | `receitas.js` | `RECEITAS`: base de receitas em formato compacto (`n`, `t`, `tipo`, `u`, `i: [nome, q, unidade, secção]`, `p`, `c`), para 4 porções de adulto. Utensílios `'a|b'` = a ou b. |
-| `logica.js` | Sem DOM, testado: exclusões (`GRUPOS`: "carne" tira frango, porco...), utensílios (`cabe`), `gerarLocal` (com `favoritas`/`bloqueadas` por `identidade`), porções (`fator`, `porcaoBebe`, `notaBebe`), `formatarQtd`, `agregar` (com `mult`, `embalagens` → `EMBALAGENS`/`embalar`, `despensa`), dias (`vagas`, `distribuir`), `lerIngrediente`, lista (`juntarLista`, `mudarItem`, `tirarItens`, `fundirListas`, `limparApagados`, `porSeccao` com ordem, `textoLista`), preços (`estimarPreco`, `vezesQtd`, `euros`), habituais (`registarCompra`, `maisComprados`), `adivinharSeccao`, Claude (`pedidoClaude`, `pedidoParaCopiar`, `ESQUEMA`, `converterClaude`). Exporta `module.exports` (Node) ou `window.Logica`. |
-| `app.js` | Interface: estado `D`, `FUNCOES`/`on()`, `render()` por separador (`refeicoes`, `ingredientes`, `super`, `lista`) e `renderModoCompras`, ações por `data-acao`, chamada ao Claude (`pedirClaude`, SSE), lista partilhada (`sincronizar`: GitHub Contents API), formulário das nossas receitas, ordem das secções. |
+| `logica.js` | Sem DOM, testado: exclusões (`GRUPOS`: "carne" tira frango, porco...), utensílios (`cabe`), `gerarLocal` (com `favoritas`/`bloqueadas` por `identidade`), porções (`fator`, `porcaoBebe`, `notaBebe`), `formatarQtd`, `agregar` (com `fator` ou `mult` por refeição, `embalagens` → `EMBALAGENS`/`embalar`, `despensa`), dias (`diasPlano`, `organizar`: vagas com pessoas, modo e sobras; `encaixar`: receitas nas vagas; `fatorPorcoes`), `lerIngrediente`, lista (`juntarLista`, `mudarItem`, `tirarItens`, `fundirListas`, `limparApagados`, `porSeccao` com ordem, `textoLista`), preços (`estimarPreco`, `vezesQtd`, `euros`), habituais (`registarCompra`, `maisComprados`), `adivinharSeccao`, Claude (`pedidoClaude`, `pedidoParaCopiar`, `ESQUEMA`, `converterClaude`). Exporta `module.exports` (Node) ou `window.Logica`. |
+| `app.js` | Interface: estado `D`, `FUNCOES`/`on()`, `render()` por separador (`refeicoes`, `ingredientes`, `super`, `lista`) e `renderModoCompras`, ações por `data-acao`, chamada ao Claude (`pedirClaude`, SSE), lista partilhada (`sincronizar`: GitHub Contents API), formulário das nossas receitas, ordem das secções, plano por dias (`renderDias`, `cartaoReceita`, diálogo da refeição `abrirVaga`). |
 | `sw.js` | Service worker (rede primeiro, cache de reserva). Só faz cache da própria origem. |
 | `test/logica.test.js` | Testes `node --test` (base de receitas válida, catálogo, exclusões, geração, quantidades, agregação, lista, Claude). Correm no CI (`.github/workflows/testes.yml`). |
 
@@ -33,12 +33,17 @@ atualizado quando mudares a estrutura ou as regras.
 - **Ao mudar ficheiros da app, subir `CACHE` em `sw.js`** (e `VERSAO` em `app.js`), senão os telemóveis ficam com a versão antiga.
 - Lógica nova sem DOM vai para `logica.js`, com testes. Uma receita nova da base tem de passar o teste "todas as
   receitas da base são válidas" (unidades de `UNIDADES`, secções de `SECCOES`, utensílios de `UTENSILIOS`).
-- Formato dos dados (`D.versao = 1`; campos novos têm valor por omissão em `dadosNovos()`): `{cfg, plano: [{receita, fixa, dobro}],
+- Formato dos dados (`D.versao = 1`; campos novos têm valor por omissão em `dadosNovos()`): `{cfg: {..., inicio, nDias, horas}, plano: [{receita, fixa, vaga}], semana: {'AAAA-MM-DD|jantar': {modo, adultos, criancas, bebes, de}},
   escolha: {chave: bool}, recentes: [{id, nome}], catalogo: [{id, nome, seccao}], lista: [{id, nome, seccao, qtd, origem, comprado, contado, em, apagado}],
   favoritas: [receita], bloqueadas: [{id: identidade, nome}], despensa: [nome], minhas: [receita], historico: {chave: {nome, seccao, vezes, ultima}},
   ultimaCompra: [{nome, seccao, qtd, origem}], precos: {chave: cêntimos}}`.
   Receita (da base via `daBase` ou do Claude): `{id, nome, tempo, tipo, utensilios, origem, ingredientes: [{nome, q, u, s}], passos, nota}`.
   Mudanças incompatíveis: subir `versao` e converter em `carregar()`.
+- **Plano por dias**: uma vaga = data + `almoco`/`jantar`; `D.semana` só guarda as vagas que a pessoa mudou (as outras
+  seguem `cfg.horas` e a família). Modo `cozinhar` leva receita (`plano[].vaga`), `sobras` soma as suas pessoas à vaga
+  `de` (só se for anterior e de cozinhar), `nada` não conta. Os ingredientes usam o `fator` de cada vaga
+  (`paraAgregar()`). Depois de mudar vagas, pessoas ou datas, chamar `arrumar()` (põe as receitas nas vagas livres;
+  as que não cabem ficam "Sem dia" e não entram nos ingredientes).
 - **Lista**: todas as mudanças passam por `mudarLista()` e pelas funções da `logica.js` que põem a hora `em`; tirar um
   item deixa-o `apagado` (para a lista partilhada saber), e `visiveis()` esconde-os. Nunca filtrar `D.lista` à mão
   para tirar itens. A partilha junta as duas cópias com `fundirListas` (por item, ganha o `em` mais recente).
