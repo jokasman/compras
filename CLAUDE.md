@@ -37,13 +37,13 @@ atualizado quando mudares a estrutura ou as regras.
   escolha: {chave: bool}, recentes: [{id, nome}], catalogo: [{id, nome, seccao}], lista: [{id, nome, seccao, qtd, origem, comprado, contado, em, apagado}],
   favoritas: [receita], bloqueadas: [{id: identidade, nome}], despensa: [nome], minhas: [receita], historico: {chave: {nome, seccao, vezes, ultima}},
   ultimaCompra: [{nome, seccao, qtd, origem}], precos: {chave: cêntimos}}`.
+  Receita (da base via `daBase` ou do Claude): `{id, nome, tempo, tipo, utensilios, origem, ingredientes: [{nome, q, u, s}], passos, nota}`.
+  Mudanças incompatíveis: subir `versao` e converter em `carregar()`.
 - **Lista**: todas as mudanças passam por `mudarLista()` e pelas funções da `logica.js` que põem a hora `em`; tirar um
   item deixa-o `apagado` (para a lista partilhada saber), e `visiveis()` esconde-os. Nunca filtrar `D.lista` à mão
   para tirar itens. A partilha junta as duas cópias com `fundirListas` (por item, ganha o `em` mais recente).
 - **Lista partilhada**: ficheiro `{versao: 1, lista}` num repositório privado do GitHub, com o token da pessoa;
   conflito (409/422) → ler, juntar e tentar outra vez. Só a lista é partilhada.
-  Receita (da base via `daBase` ou do Claude): `{id, nome, tempo, tipo, utensilios, origem, ingredientes: [{nome, q, u, s}], passos, nota}`.
-  Mudanças incompatíveis: subir `versao` e converter em `carregar()`.
 - O mesmo produto reconhece-se por `chave(nome)` (sem acentos, maiúsculas, parênteses nem "s" final): é assim que a
   lista não repete "Ovo" e "Ovos".
 - **Claude**: chamada direta do browser com a chave da própria pessoa (`anthropic-dangerous-direct-browser-access`),
